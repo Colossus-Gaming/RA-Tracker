@@ -52,6 +52,11 @@ public class ServiceFactory : IDisposable
         // Create logger based on feature flag or explicit setting
         var loggingEnabled = enableLogging ?? _featureFlags.EnableApiLogging;
         _logger = loggingEnabled ? new DebugApiLogger(_metrics, true) : null;
+
+        // Debug.WriteLine is compiled out of Release, so the same switch also has to open the file
+        // log — otherwise "Enable API request logging" produces nothing at all in a shipped build,
+        // which is what left the last round of tester reports undiagnosable.
+        CrashLogger.DiagnosticsEnabled = loggingEnabled;
     }
 
     /// <summary>

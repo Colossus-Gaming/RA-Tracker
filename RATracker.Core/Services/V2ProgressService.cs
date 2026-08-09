@@ -91,9 +91,21 @@ public class V2ProgressService : IProgressService, IDisposable
             var progress = MapToUserGameProgress(resource, includedIndex, userId);
 
             // The player-games resource doesn't carry the per-achievement list (only set-level data),
-            // so when there are no achievements, defer to the v1 fallback which returns the full list
-            // with unlock status in a single call.
-            return progress.Achievements.Count > 0 ? progress : null;
+            // and no `achievements` include exists on it (docs/v2/player-games.md), so in production
+            // this branch is always taken: v2 cannot serve per-game progress on its own and defers to
+            // v1, which returns the full list with unlock status in a single call.
+            //
+            // That makes v1 — and therefore an API key — MANDATORY for the dashboard to populate.
+            // Say so in the log rather than returning a bare null, because a null here is otherwise
+            // indistinguishable from "the user does not have this game".
+            if (progress.Achievements.Count == 0)
+            {
+                _logger.LogError("GET", $"/users/{userId}/player-games?filter[gameId]={gameId}",
+                    "v2 carries no per-achievement list for a game; deferring to v1 (requires an API key)");
+                return null;
+            }
+
+            return progress;
         }
         catch (V2ApiException ex) when (ex.StatusCode == 404)
         {
@@ -126,7 +138,9 @@ public class V2ProgressService : IProgressService, IDisposable
 
             if (document.HasErrors)
             {
-                return new List<RecentAchievement>();
+                var detail = string.Join(", ", document.Errors?.Select(e => e.Detail) ?? Array.Empty<string>());
+                _logger.LogError("GET", $"/users/{userId}/player-achievements", detail);
+                throw new V2ApiException($"player-achievements returned errors: {detail}", 0, document.Errors);
             }
 
             var includedIndex = document.GetIncludedIndex();
@@ -135,9 +149,10 @@ public class V2ProgressService : IProgressService, IDisposable
                 .Select(r => MapToRecentAchievement(r, includedIndex))
                 .ToList();
         }
-        catch (V2ApiException)
+        catch (V2ApiException ex)
         {
-            return new List<RecentAchievement>();
+            _logger.LogError("GET", $"/users/{userId}/player-achievements", ex.Message, ex.StatusCode);
+            throw;
         }
     }
 
@@ -167,7 +182,14 @@ public class V2ProgressService : IProgressService, IDisposable
 
             if (document.HasErrors)
             {
-                return new List<RecentlyPlayedGame>();
+                // Never return an empty list for a failed request. "The API rejected us" and "the
+                // user has played nothing" are different facts, and collapsing them into the same
+                // empty list is what made a keyless install look like an idle account: the caller
+                // reported success, the V1 fallback never fired, and nothing reached the UI.
+                var detail = string.Join(", ", document.Errors?.Select(e => e.Detail) ?? Array.Empty<string>());
+                _logger.LogError("GET", $"/users/{userId}/player-games", detail);
+                // Status 0: the transport succeeded, the payload carried JSON:API errors.
+                throw new V2ApiException($"player-games returned errors: {detail}", 0, document.Errors);
             }
 
             var includedIndex = document.GetIncludedIndex();
@@ -176,9 +198,10 @@ public class V2ProgressService : IProgressService, IDisposable
                 .Select(r => MapToRecentlyPlayedGame(r, includedIndex))
                 .ToList();
         }
-        catch (V2ApiException)
+        catch (V2ApiException ex)
         {
-            return new List<RecentlyPlayedGame>();
+            _logger.LogError("GET", $"/users/{userId}/player-games", ex.Message, ex.StatusCode);
+            throw;
         }
     }
 
@@ -279,15 +302,18 @@ public class V2ProgressService : IProgressService, IDisposable
 
             if (document.HasErrors)
             {
-                return null;
+                var detail = string.Join(", ", document.Errors?.Select(e => e.Detail) ?? Array.Empty<string>());
+                _logger.LogError("GET", $"/users/{userId}", detail);
+                throw new V2ApiException($"user lookup returned errors: {detail}", 0, document.Errors);
             }
 
             var resource = document.GetSingleResource();
             return resource != null ? V2ResourceMapper.MapToUserSummary(resource) : null;
         }
-        catch (V2ApiException)
+        catch (V2ApiException ex)
         {
-            return null;
+            _logger.LogError("GET", $"/users/{userId}", ex.Message, ex.StatusCode);
+            throw;
         }
     }
 

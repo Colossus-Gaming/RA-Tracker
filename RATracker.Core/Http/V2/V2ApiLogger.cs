@@ -159,6 +159,7 @@ public class DebugApiLogger : IV2ApiLogger
 
         var redactedUrl = RedactApiKey(url);
         Debug.WriteLine($"[V2API] {method} {redactedUrl}");
+        RATracker.WPF.Services.CrashLogger.WriteDiagnostic("v2", $"{method} {redactedUrl}");
     }
 
     /// <inheritdoc />
@@ -178,6 +179,8 @@ public class DebugApiLogger : IV2ApiLogger
         var redactedUrl = RedactApiKey(url);
         var statusText = success ? "OK" : "FAIL";
         Debug.WriteLine($"[V2API] {method} {redactedUrl} -> {statusCode} {statusText} ({latencyMs}ms)");
+        RATracker.WPF.Services.CrashLogger.WriteDiagnostic(
+            "v2", $"{method} {redactedUrl} -> {statusCode} {statusText} ({latencyMs}ms)");
     }
 
     /// <inheritdoc />
@@ -188,6 +191,8 @@ public class DebugApiLogger : IV2ApiLogger
         var redactedUrl = RedactApiKey(url);
         var statusText = statusCode.HasValue ? $"[{statusCode}] " : "";
         Debug.WriteLine($"[V2API] ERROR {method} {redactedUrl} -> {statusText}{error}");
+        RATracker.WPF.Services.CrashLogger.WriteDiagnostic(
+            "v2", $"ERROR {method} {redactedUrl} -> {statusText}{error}");
     }
 
     /// <summary>

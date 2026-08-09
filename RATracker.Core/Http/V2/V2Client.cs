@@ -54,6 +54,9 @@ public class V2Client : IDisposable
         _ownsHttpClient = false;
         _logger = logger ?? NullApiLogger.Instance;
 
+        // The constructor rejects a blank key above, so this path is always authenticated.
+        IsAuthenticated = true;
+
         // Set default headers
         _httpClient.DefaultRequestHeaders.Clear();
         _httpClient.DefaultRequestHeaders.Add("X-API-Key", apiKey);
@@ -94,9 +97,26 @@ public class V2Client : IDisposable
         _httpClient.DefaultRequestHeaders.Accept.Add(new MediaTypeWithQualityHeaderValue(JsonApiMediaType));
         _httpClient.DefaultRequestHeaders.CacheControl = new CacheControlHeaderValue { NoCache = true };
         _httpClient.DefaultRequestHeaders.UserAgent.ParseAdd(userAgent);
-        if (!string.IsNullOrWhiteSpace(apiKey))
-            _httpClient.DefaultRequestHeaders.Add("X-API-Key", apiKey);
+        IsAuthenticated = !string.IsNullOrWhiteSpace(apiKey);
+        if (IsAuthenticated)
+        {
+            _httpClient.DefaultRequestHeaders.Add("X-API-Key", apiKey!);
+        }
+        else
+        {
+            // Cookies get us past Cloudflare but they are not API credentials — every call from
+            // this client will 401. The key-only constructor throws for the same condition; this
+            // one cannot, because a session client is legitimately built before the key is known.
+            _logger.LogError("INIT", $"{_baseUrl}{ApiPath}",
+                "session client created with no API key; every request will be unauthenticated");
+        }
     }
+
+    /// <summary>
+    /// Whether this client carries an API credential. False means the session cookies will get
+    /// past Cloudflare but the API itself will reject every request with 401.
+    /// </summary>
+    public bool IsAuthenticated { get; }
 
     private static HttpClient CreateDefaultHttpClient()
     {

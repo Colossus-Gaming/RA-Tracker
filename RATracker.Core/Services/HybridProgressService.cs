@@ -41,19 +41,48 @@ public class DebugProgressServiceLogger : IProgressServiceLogger
     /// <inheritdoc />
     public void LogDebug(string message, params object[] args)
     {
-        Debug.WriteLine($"[DEBUG] {string.Format(message.Replace("{", "{{").Replace("}", "}}"), args)}");
+        Emit("DEBUG", Format(message, args));
     }
 
     /// <inheritdoc />
     public void LogWarning(string message, params object[] args)
     {
-        Debug.WriteLine($"[WARN] {string.Format(message.Replace("{", "{{").Replace("}", "}}"), args)}");
+        Emit("WARN", Format(message, args));
     }
 
     /// <inheritdoc />
     public void LogWarning(Exception ex, string message, params object[] args)
     {
-        Debug.WriteLine($"[WARN] {string.Format(message.Replace("{", "{{").Replace("}", "}}"), args)}: {ex.Message}");
+        Emit("WARN", $"{Format(message, args)}: {ex.Message}");
+    }
+
+    /// <summary>
+    /// Substitutes the arguments into the message.
+    /// </summary>
+    /// <remarks>
+    /// This used to escape every brace before formatting, which escaped the placeholders too — so
+    /// "Fetched {0} games" logged literally as "Fetched {0} games" and every diagnostic value was
+    /// lost. Escape nothing; instead fall back to the raw template if the arguments don't match, so
+    /// a malformed call still logs something useful rather than throwing inside the logger.
+    /// </remarks>
+    private static string Format(string message, params object[] args)
+    {
+        if (args == null || args.Length == 0) return message;
+
+        try
+        {
+            return string.Format(message, args);
+        }
+        catch (FormatException)
+        {
+            return $"{message} [args: {string.Join(", ", args)}]";
+        }
+    }
+
+    private static void Emit(string level, string text)
+    {
+        Debug.WriteLine($"[{level}] {text}");
+        CrashLogger.WriteDiagnostic(level.ToLowerInvariant(), text);
     }
 }
 
@@ -120,6 +149,8 @@ public class HybridProgressService : IProgressService, IDisposable
         {
             _v1Service = new V1ProgressService(username, _apiKey);
         }
+
+        WarnIfUnauthenticated();
     }
 
     /// <summary>
@@ -149,6 +180,28 @@ public class HybridProgressService : IProgressService, IDisposable
         {
             _v1Service = new V1ProgressService(username, _apiKey);
         }
+
+        WarnIfUnauthenticated();
+    }
+
+    /// <summary>
+    /// Records, once at construction, that this service has no API key.
+    ///
+    /// <para>Session cookies authenticate the RetroAchievements website, not the API: v2 wants an
+    /// <c>X-API-Key</c> header and v1 wants a <c>y=</c> parameter. Without a key both tiers return
+    /// 401 on every call and the dashboard stays empty forever, so this is worth saying plainly in
+    /// the log rather than leaving a tester to infer it from a wall of failures.</para>
+    /// </summary>
+    private void WarnIfUnauthenticated()
+    {
+        if (!string.IsNullOrWhiteSpace(_apiKey)) return;
+
+        _logger.LogWarning(
+            "No API key: v2 will send no X-API-Key header and v1 will send an empty y= parameter. " +
+            "Every progress call is expected to fail with 401.");
+        CrashLogger.WriteDiagnostic("auth",
+            "No API key configured. v2 (X-API-Key) and v1 (y=) are both unauthenticated; " +
+            "expect 401 on every progress call.");
     }
 
     #region IProgressService Implementation
@@ -390,12 +443,19 @@ public class HybridProgressService : IProgressService, IDisposable
                 if (result.Count > 0)
                 {
                     _logger.LogDebug("Successfully fetched {0} recently played games from V2 API", result.Count);
+                    CrashLogger.WriteDiagnostic("poll", $"v2 recently-played returned {result.Count} game(s)");
                     return result;
                 }
+
+                // A genuinely empty list (200 OK, no games) is not an error — but it is worth
+                // recording, because it is the one case where "nothing to show" is the truth.
+                CrashLogger.WriteDiagnostic("poll", "v2 recently-played returned 0 games (200 OK); trying v1");
             }
             catch (Exception ex) when (_featureFlags.EnableV1Fallback)
             {
                 _logger.LogWarning(ex, "V2 API failed for recently played games, falling back to V1");
+                CrashLogger.WriteDiagnostic("poll",
+                    $"v2 recently-played failed ({ex.GetType().Name}: {ex.Message}); falling back to v1");
             }
         }
 
@@ -405,6 +465,7 @@ public class HybridProgressService : IProgressService, IDisposable
             _logger.LogDebug("Fetching recently played games from V1 API");
             var result = await _v1Service.GetUserRecentlyPlayedGamesAsync(userId, count, cancellationToken);
             _logger.LogDebug("Fetched {0} recently played games from V1 API", result.Count);
+            CrashLogger.WriteDiagnostic("poll", $"v1 recently-played returned {result.Count} game(s)");
             return result;
         }
 
@@ -548,8 +609,9 @@ public class V1ProgressService : IProgressService, IDisposable
             var dtos = await _client.GetRecentAchievementsDtoAsync(count, cancellationToken);
             return dtos.Select(V1Mapper.MapRecentAchievement).ToList();
         }
-        catch
+        catch (Exception ex)
         {
+            CrashLogger.WriteDiagnostic("v1", $"recent-achievements failed: {ex.GetType().Name}: {ex.Message}");
             return new List<RecentAchievement>();
         }
     }
@@ -565,8 +627,9 @@ public class V1ProgressService : IProgressService, IDisposable
             var dtos = await _client.GetRecentlyPlayedDtoAsync(count, cancellationToken);
             return dtos.Select(V1Mapper.MapRecentlyPlayed).ToList();
         }
-        catch
+        catch (Exception ex)
         {
+            CrashLogger.WriteDiagnostic("v1", $"recently-played failed: {ex.GetType().Name}: {ex.Message}");
             return new List<RecentlyPlayedGame>();
         }
     }
@@ -634,8 +697,9 @@ public class V1ProgressService : IProgressService, IDisposable
             var dto = await _client.GetUserSummaryDtoAsync(cancellationToken);
             return dto != null ? V1Mapper.MapUserSummary(dto) : null;
         }
-        catch
+        catch (Exception ex)
         {
+            CrashLogger.WriteDiagnostic("v1", $"user-summary failed: {ex.GetType().Name}: {ex.Message}");
             return null;
         }
     }
@@ -677,17 +741,24 @@ internal class V1ApiClient : IDisposable
             if (!response.IsSuccessStatusCode)
             {
                 Debug.WriteLine($"[V1API] GET {logUrl} -> {(int)response.StatusCode} {response.ReasonPhrase} ({sw.ElapsedMilliseconds}ms)");
+                // A 401 here is the signature of a missing or wrong API key, and it is the single
+                // most useful line a tester can send back.
+                CrashLogger.WriteDiagnostic("v1",
+                    $"GET {logUrl} -> {(int)response.StatusCode} {response.ReasonPhrase} ({sw.ElapsedMilliseconds}ms)");
                 return default;
             }
 
             var json = await response.Content.ReadAsStringAsync(cancellationToken);
             Debug.WriteLine($"[V1API] GET {logUrl} -> 200 OK ({sw.ElapsedMilliseconds}ms, {json.Length} chars)");
+            CrashLogger.WriteDiagnostic("v1", $"GET {logUrl} -> 200 OK ({sw.ElapsedMilliseconds}ms, {json.Length} chars)");
             return Newtonsoft.Json.JsonConvert.DeserializeObject<T>(json);
         }
         catch (Exception ex)
         {
             sw.Stop();
             Debug.WriteLine($"[V1API] GET {logUrl} -> EXCEPTION {ex.GetType().Name}: {ex.Message} ({sw.ElapsedMilliseconds}ms)");
+            CrashLogger.WriteDiagnostic("v1",
+                $"GET {logUrl} -> EXCEPTION {ex.GetType().Name}: {ex.Message} ({sw.ElapsedMilliseconds}ms)");
             throw;
         }
     }

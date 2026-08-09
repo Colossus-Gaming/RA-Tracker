@@ -34,6 +34,31 @@ public class V1MapperTests
         });
     }
 
+    /// <summary>
+    /// v1 returns <c>"Rank": null</c> for an unranked account. When the DTO declared Rank as a plain
+    /// int, Newtonsoft threw mid-deserialize and took the WHOLE user summary down — name, points,
+    /// motto, LastGameID — so <c>PollAsync</c> aborted at its "user summary unavailable" gate and the
+    /// dashboard never populated. Exactly the users on a fresh install hit this.
+    /// </summary>
+    [Test]
+    public void MapUserSummary_TreatsNullRankAsUnranked()
+    {
+        const string json = @"{""User"":""Gneve"",""LastGameID"":1447,""TotalPoints"":120,
+            ""TotalTruePoints"":300,""Rank"":null,""Motto"":"""",
+            ""UserPic"":""/UserPic/Gneve.png"",""ULID"":""017MDR4X5E8R3AVA01MA7WSF8V""}";
+
+        var dto = JsonConvert.DeserializeObject<V1UserSummaryDto>(json)!;
+        var user = V1Mapper.MapUserSummary(dto);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(user.UserName, Is.EqualTo("Gneve"), "the rest of the summary must survive a null rank");
+            Assert.That(user.Rank, Is.EqualTo(0));
+            Assert.That(user.LastGameID, Is.EqualTo(1447));
+            Assert.That(user.TotalPoints, Is.EqualTo(120));
+        });
+    }
+
     [Test]
     public void MapRecentlyPlayed_MapsGameIdAndImage()
     {

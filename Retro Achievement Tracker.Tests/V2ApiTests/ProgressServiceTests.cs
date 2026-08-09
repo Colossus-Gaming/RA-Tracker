@@ -753,6 +753,84 @@ public class ProgressServiceTests
 
     #endregion
 
+    #region Failure Surfacing
+
+    // These lock in the P0 contract: a failed request must THROW, not return an empty list.
+    //
+    // Returning empty on error made "the API rejected us" indistinguishable from "the user has
+    // played nothing". That defeated the V1 fallback in HybridProgressService (which only catches
+    // exceptions), made PollAsync report Success = true, and left the dashboard on "No game loaded"
+    // with no error anywhere — the exact failure a tester hit on a keyless install.
+
+    [Test]
+    public void GetUserRecentlyPlayedGames_OnUnauthorized_Throws()
+    {
+        SetupMockResponse(@"{""errors"":[{""detail"":""Unauthenticated.""}]}", HttpStatusCode.Unauthorized);
+
+        using var service = new V2ProgressService(_v2Client);
+
+        Assert.That(async () => await service.GetUserRecentlyPlayedGamesAsync(TestUsername, 10),
+            Throws.TypeOf<V2ApiException>(),
+            "A 401 must surface, or the caller cannot tell it from an empty library");
+    }
+
+    [Test]
+    public void GetUserRecentlyPlayedGames_OnErrorsInBody_Throws()
+    {
+        // A 200 whose payload carries JSON:API errors is still a failure.
+        SetupMockResponse(@"{""errors"":[{""detail"":""Invalid sort key.""}]}");
+
+        using var service = new V2ProgressService(_v2Client);
+
+        Assert.That(async () => await service.GetUserRecentlyPlayedGamesAsync(TestUsername, 10),
+            Throws.TypeOf<V2ApiException>().With.Message.Contain("Invalid sort key"));
+    }
+
+    [Test]
+    public async Task GetUserRecentlyPlayedGames_OnGenuinelyEmptyLibrary_ReturnsEmptyWithoutThrowing()
+    {
+        // The one case where an empty list is the truth, and must stay distinguishable from failure.
+        SetupMockResponse(@"{""data"":[]}");
+
+        using var service = new V2ProgressService(_v2Client);
+        var games = await service.GetUserRecentlyPlayedGamesAsync(TestUsername, 10);
+
+        Assert.That(games, Is.Empty);
+    }
+
+    [Test]
+    public void GetUserSummary_OnUnauthorized_Throws()
+    {
+        SetupMockResponse(@"{""errors"":[{""detail"":""Unauthenticated.""}]}", HttpStatusCode.Unauthorized);
+
+        using var service = new V2ProgressService(_v2Client);
+
+        Assert.That(async () => await service.GetUserSummaryAsync(TestUsername),
+            Throws.TypeOf<V2ApiException>());
+    }
+
+    /// <summary>
+    /// A session-authenticated client built without an API key sends no <c>X-API-Key</c> header, so
+    /// every call 401s. It must report that rather than look healthy.
+    /// </summary>
+    [Test]
+    public void V2Client_SessionWithoutApiKey_IsNotAuthenticated()
+    {
+        using var client = new V2Client(new CookieContainer(), "UnitTest/1.0", apiKey: null, baseUrl: TestBaseUrl);
+
+        Assert.That(client.IsAuthenticated, Is.False);
+    }
+
+    [Test]
+    public void V2Client_SessionWithApiKey_IsAuthenticated()
+    {
+        using var client = new V2Client(new CookieContainer(), "UnitTest/1.0", TestApiKey, TestBaseUrl);
+
+        Assert.That(client.IsAuthenticated, Is.True);
+    }
+
+    #endregion
+
     #region Helper Methods
 
     private void SetupMockResponse(string jsonContent, HttpStatusCode statusCode = HttpStatusCode.OK)

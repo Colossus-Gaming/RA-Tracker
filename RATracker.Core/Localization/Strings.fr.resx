@@ -75,4 +75,12 @@
   <data name="Alerts_ResetDefaults" xml:space="preserve"><value>Réinitialiser</value></data>
   <data name="Common_Browse" xml:space="preserve"><value>Parcourir...</value></data>
   <data name="Common_Clear" xml:space="preserve"><value>Effacer</value></data>
+  <data name="Header_ApiKey" xml:space="preserve"><value>Clé API Web</value></data>
+  <data name="Header_ApiKeyHelp" xml:space="preserve"><value>Requise. Copiez-la depuis retroachievements.org &gt; Paramètres &gt; Clés.</value></data>
+  <data name="Dash_NoGameLoaded" xml:space="preserve"><value>Aucun jeu chargé</value></data>
+  <data name="Dash_Unknown" xml:space="preserve"><value>Inconnu</value></data>
+  <data name="Dash_NotLoggedIn" xml:space="preserve"><value>Non connecté</value></data>
+  <data name="Dash_NoRank" xml:space="preserve"><value>Aucun rang</value></data>
+  <data name="Status_ApiKeyMissing" xml:space="preserve"><value>Aucune cle API Web - le tracker ne peut pas lire vos jeux. Collez votre cle ci-dessus.</value></data>
+  <data name="Status_ApiKeyScrapeFailed" xml:space="preserve"><value>Impossible de lire automatiquement votre cle API Web. Collez-la dans le champ prevu.</value></data>
 </root>

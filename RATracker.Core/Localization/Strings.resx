@@ -75,4 +75,12 @@
   <data name="Alerts_ResetDefaults" xml:space="preserve"><value>Reset to Defaults</value></data>
   <data name="Common_Browse" xml:space="preserve"><value>Browse...</value></data>
   <data name="Common_Clear" xml:space="preserve"><value>Clear</value></data>
+  <data name="Header_ApiKey" xml:space="preserve"><value>Web API Key</value></data>
+  <data name="Header_ApiKeyHelp" xml:space="preserve"><value>Required. Copy it from retroachievements.org &gt; Settings &gt; Keys.</value></data>
+  <data name="Dash_NoGameLoaded" xml:space="preserve"><value>No game loaded</value></data>
+  <data name="Dash_Unknown" xml:space="preserve"><value>Unknown</value></data>
+  <data name="Dash_NotLoggedIn" xml:space="preserve"><value>Not logged in</value></data>
+  <data name="Dash_NoRank" xml:space="preserve"><value>No Rank</value></data>
+  <data name="Status_ApiKeyMissing" xml:space="preserve"><value>No Web API key - the tracker cannot read your games. Paste your key above.</value></data>
+  <data name="Status_ApiKeyScrapeFailed" xml:space="preserve"><value>Could not read your Web API key automatically. Paste it into the Web API Key box.</value></data>
 </root>
