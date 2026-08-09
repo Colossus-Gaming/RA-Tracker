@@ -21,6 +21,45 @@ So: open the app, look, and report — but do not retype anything until Step 3.
 
 ---
 
+## ⭐ Step 0b — Turn on logging before you test anything
+
+This is new, and it is the thing that will let me fix problems without guessing.
+
+1. Click the **⚙ gear** icon to open **General Settings**.
+2. Scroll to **API Settings**.
+3. Tick **Enable API request logging**.
+
+From now on the app writes down every request it makes and what came back. If anything in this
+document goes wrong, that file tells me exactly why.
+
+To find it afterwards:
+
+1. Press `Windows key + R`
+2. Type `%APPDATA%\RATracker\logs` and press Enter
+3. Send me the newest **`diag-`** file
+
+You can turn logging off again when you are done testing.
+
+---
+
+## ⭐ Step 0c — "No game loaded" — what was actually wrong
+
+Last time, the tracker never picked up your game. The cause: **the app was running without a
+Web API key.** Your password logs you into the RetroAchievements *website*, but the API needs a
+key, and there was no box left in the app to put one in. So every request came back rejected —
+and the app said nothing at all and just sat there.
+
+Three things changed:
+
+- The **Web API key** box is back, at the top of the window next to Password.
+- The app now **refuses to start** without a key, and tells you so, instead of pretending to work.
+- When a request fails, the reason now appears **in red under the Start button**.
+
+Your Web API key comes from:
+**retroachievements.org → Settings → Keys → Web API Key.**
+
+---
+
 ## Step 1 — Update and check the version
 
 The app updates itself. Open it, leave it running for about a minute, then close it. The
@@ -159,20 +198,43 @@ With the language set to **Deutsch**, look at the three buttons under **Current 
 
 ## Step 7 — The things you reported before
 
-### Does it show the game you are playing?
+### Does it show the game you are playing? (the big one)
 
-1. Press **▶ Start** in the tracker.
-2. Open an emulator that is logged in to RetroAchievements and start a game.
-3. Play for 30 seconds.
-4. Look at the tracker.
+1. Make sure **Enable API request logging** is ticked (Step 0b).
+2. Press **▶ Start** in the tracker.
+3. Open an emulator that is logged in to RetroAchievements and start a game.
+4. Play for 30 seconds.
+5. Look at the tracker.
+
+Please test **the same two games as last time** — Castlevania on NES and Bart Simpson on Game
+Boy — plus one other if you have time.
 
 | Question | Answer |
 |---|---|
 | Does the **Current Game** card show the right game? | yes / no |
 | If not, what game does it show? | |
+| Is there any **red text** under the Start button? What does it say? | |
 
 Note: the tracker asks RetroAchievements what your **account** last played. It does not watch
 your emulator. So it can be a few seconds behind.
+
+**If it still does not find the game, send me the `diag-` log file** (Step 0b). That file now
+contains the answer, so this should be the last round of guessing.
+
+### Does it tell you when something is wrong?
+
+Deliberately break it, so we can check the app is honest about failing:
+
+1. Press **■ Stop**.
+2. Clear the **Web API key** box.
+3. Press **▶ Start**.
+
+| | |
+|---|---|
+| **You should see** | Red text saying there is no Web API key, and polling does **not** start |
+| **Was broken as** | It started happily and sat on `No game loaded` forever, with no error |
+
+Then put your key back and press **▶ Start** again.
 
 ### Mastery alert
 
@@ -200,11 +262,15 @@ full sentences.
 **Screenshots are very helpful**, especially for anything that looks wrong in German. Press
 `Windows key + Shift + S` to take one.
 
-**If the app crashes**, send the newest file from this folder:
+**Send the log file** — this is the most useful thing you can give me:
 
 1. Press `Windows key + R`
 2. Type `%APPDATA%\RATracker\logs` and press Enter
-3. Send the newest file
+3. Send the newest **`diag-`** file (needs Step 0b ticked), and the newest **`crash-`** file if
+   there is one from today
+
+The `diag-` file has your API key blanked out as `y=***`, so it is safe to send. It does contain
+your username and which games you played.
 
 **If an install fails**, a file called `RATracker-Install-Report.txt` appears on your Desktop
 and opens by itself. Send that.

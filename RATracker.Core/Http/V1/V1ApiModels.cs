@@ -16,7 +16,11 @@ internal sealed class V1UserSummaryDto
     [JsonProperty("LastGameID")] public int LastGameID { get; set; }
     [JsonProperty("TotalPoints")] public int TotalPoints { get; set; }
     [JsonProperty("TotalTruePoints")] public int TotalTruePoints { get; set; }
-    [JsonProperty("Rank")] public int Rank { get; set; }
+    // Nullable on purpose: v1 returns "Rank": null for an unranked account (new, inactive, or
+    // untracked). Declared as a plain int this throws JsonSerializationException mid-deserialize,
+    // which took out the ENTIRE user summary — name, points, motto and all — for exactly the users
+    // most likely to be testing a fresh install.
+    [JsonProperty("Rank")] public int? Rank { get; set; }
     [JsonProperty("Motto")] public string? Motto { get; set; }
     [JsonProperty("UserPic")] public string? UserPic { get; set; }
 }
@@ -112,7 +116,7 @@ internal static class V1Mapper
         LastGameID = dto.LastGameID,
         TotalPoints = dto.TotalPoints,
         TotalTruePoints = dto.TotalTruePoints,
-        Rank = dto.Rank,
+        Rank = dto.Rank ?? 0,
         Motto = dto.Motto ?? string.Empty,
         UserPic = MediaUrl(dto.UserPic)
     };

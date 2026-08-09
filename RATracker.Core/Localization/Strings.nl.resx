@@ -75,4 +75,12 @@
   <data name="Alerts_ResetDefaults" xml:space="preserve"><value>Standaardwaarden herstellen</value></data>
   <data name="Common_Browse" xml:space="preserve"><value>Bladeren...</value></data>
   <data name="Common_Clear" xml:space="preserve"><value>Wissen</value></data>
+  <data name="Header_ApiKey" xml:space="preserve"><value>Web-API-sleutel</value></data>
+  <data name="Header_ApiKeyHelp" xml:space="preserve"><value>Vereist. Kopieer hem van retroachievements.org &gt; Instellingen &gt; Sleutels.</value></data>
+  <data name="Dash_NoGameLoaded" xml:space="preserve"><value>Geen spel geladen</value></data>
+  <data name="Dash_Unknown" xml:space="preserve"><value>Onbekend</value></data>
+  <data name="Dash_NotLoggedIn" xml:space="preserve"><value>Niet ingelogd</value></data>
+  <data name="Dash_NoRank" xml:space="preserve"><value>Geen rang</value></data>
+  <data name="Status_ApiKeyMissing" xml:space="preserve"><value>Geen web-API-sleutel - de tracker kan je spellen niet lezen. Plak je sleutel hierboven.</value></data>
+  <data name="Status_ApiKeyScrapeFailed" xml:space="preserve"><value>Kon je web-API-sleutel niet automatisch lezen. Plak hem in het sleutelveld.</value></data>
 </root>

@@ -115,6 +115,15 @@ public partial class MainWindow : Window
                 _viewModel.Password = savedPassword;
                 System.Diagnostics.Debug.WriteLine("[MainWindow] Restored password to password box");
             }
+
+            // Same treatment for the API key: the ViewModel loads it from settings, but a PasswordBox
+            // cannot be bound, so the stored value has to be pushed into the control by hand or the
+            // box looks empty and the user re-enters a key they already saved.
+            if (!string.IsNullOrEmpty(_viewModel.ApiKey))
+            {
+                ApiKeyBox.Password = _viewModel.ApiKey;
+                System.Diagnostics.Debug.WriteLine("[MainWindow] Restored API key to key box");
+            }
         }
         finally
         {
@@ -210,6 +219,18 @@ public partial class MainWindow : Window
         if (sender is PasswordBox passwordBox)
         {
             _viewModel.Password = passwordBox.Password;
+        }
+    }
+
+    private void ApiKeyBox_PasswordChanged(object sender, RoutedEventArgs e)
+    {
+        if (_isRestoringPassword) return;
+
+        if (sender is PasswordBox apiKeyBox)
+        {
+            // Trimmed because this value is almost always pasted, and a trailing space or newline
+            // rides along invisibly and produces a 401 that looks like a wrong key.
+            _viewModel.ApiKey = apiKeyBox.Password.Trim();
         }
     }
 
@@ -1569,10 +1590,26 @@ public partial class MainWindow : Window
                 {
                     System.Diagnostics.Debug.WriteLine($"[MainWindow] API key extracted from settings page ({loginWindow.ExtractedApiKey.Length} chars)");
                     _viewModel.ApiKey = loginWindow.ExtractedApiKey;
+
+                    // Mirror it into the (unbindable) PasswordBox so the user can see a key is held
+                    // and can correct it if the scrape picked up something wrong.
+                    _isRestoringPassword = true;
+                    try { ApiKeyBox.Password = loginWindow.ExtractedApiKey; }
+                    finally { _isRestoringPassword = false; }
                 }
                 else
                 {
+                    // Logging in without a key gets the user nowhere: the session authenticates the
+                    // website, not the API. Say it out loud rather than starting a poll loop that
+                    // can only 401.
                     System.Diagnostics.Debug.WriteLine("[MainWindow] No API key extracted from settings page");
+                    Services.CrashLogger.WriteDiagnostic("auth",
+                        "Login succeeded but no API key was extracted; prompting the user to paste one.");
+
+                    _viewModel.ShowError(
+                        RATracker.Core.Localization.LocalizationService.Get("Status_ApiKeyScrapeFailed"));
+                    ApiKeyBox.Focus();
+                    return;
                 }
 
                 // Continue starting if this was triggered by Start button

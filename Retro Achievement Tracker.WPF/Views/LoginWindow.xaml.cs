@@ -26,6 +26,13 @@ public partial class LoginWindow : Window
     public string? CapturedUserAgent { get; private set; }
     public string? ExtractedApiKey { get; private set; }
 
+    /// <summary>
+    /// Whether the automatic Web API key scrape ran and came back empty. Distinguishes "we could not
+    /// read the key" from "we never looked", so the caller can tell the user to paste it manually
+    /// instead of leaving them polling with no credentials.
+    /// </summary>
+    public bool ApiKeyExtractionFailed { get; private set; }
+
     public LoginWindow(string? username = null, string? password = null)
     {
         InitializeComponent();
@@ -347,15 +354,22 @@ public partial class LoginWindow : Window
             if (!string.IsNullOrEmpty(key) && key.Length > 10)
             {
                 ExtractedApiKey = key;
-                Log($"Successfully extracted API key ({key.Length} chars): {key[..6]}...");
+                // Length only, never any of the key itself: this line goes to diag-*.log, which
+                // testers are asked to send to us and paste into chat.
+                Log($"Successfully extracted API key ({key.Length} chars)");
             }
             else
             {
+                // This scrape depends on RetroAchievements' Inertia page shape, which can change
+                // under us at any time. When it does, the app must say so — a silent miss here is
+                // what leaves a user polling forever with no credentials.
+                ApiKeyExtractionFailed = true;
                 Log($"Could not extract API key from settings page (result: {result})");
             }
         }
         catch (Exception ex)
         {
+            ApiKeyExtractionFailed = true;
             Log($"API key extraction error: {ex.Message}");
         }
     }
@@ -370,5 +384,8 @@ public partial class LoginWindow : Window
     private static void Log(string message)
     {
         System.Diagnostics.Debug.WriteLine($"[LoginWindow] {message}");
+        // The key scrape is the one step whose failure the user can actually act on, and
+        // Debug.WriteLine does not exist in Release. Keep this trail on disk.
+        RATracker.WPF.Services.CrashLogger.WriteDiagnostic("auth", message);
     }
 }

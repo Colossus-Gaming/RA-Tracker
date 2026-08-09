@@ -148,6 +148,10 @@ public class AchievementTrackingService : IDisposable
             {
                 Log("Cannot poll: user summary unavailable");
                 result.Success = false;
+                // Without a reason here the UI could only say "Poll failed", which tells a tester
+                // nothing. This is the most common real failure: no/!valid API key.
+                result.ErrorMessage =
+                    "Could not load your profile. Check your username and Web API key.";
                 return result;
             }
 
@@ -157,7 +161,10 @@ public class AchievementTrackingService : IDisposable
             if (recentlyPlayed.Count == 0)
             {
                 Log("No recently played games returned");
+                // Genuinely empty is a success — the account just has no play history yet — but the
+                // UI still needs to distinguish it from "we have a game", or it reads as a hang.
                 result.Success = true;
+                result.ErrorMessage = "RetroAchievements reports no recently played games yet.";
                 return result;
             }
 
@@ -260,6 +267,14 @@ public class AchievementTrackingService : IDisposable
 
                     CurrentProgress = newProgress;
                 }
+                else
+                {
+                    // v2 cannot serve a per-game achievement list, so this means the v1 leg failed
+                    // too — almost always a missing or rejected API key.
+                    Log($"No progress returned for game {currentGameId} ({pickedGame.Title})");
+                    result.ErrorMessage =
+                        $"Could not load progress for {pickedGame.Title}. Check your Web API key.";
+                }
             }
 
             result.Success = CurrentProgress != null;
@@ -268,6 +283,7 @@ public class AchievementTrackingService : IDisposable
         {
             result.Success = false;
             result.ErrorMessage = ex.Message;
+            Log($"Poll threw {ex.GetType().Name}: {ex.Message}");
 
             if (ex.Message.Contains("RA backend") || ex.Message.Contains("API"))
             {
@@ -527,6 +543,9 @@ public class AchievementTrackingService : IDisposable
     private static void Log(string message)
     {
         System.Diagnostics.Debug.WriteLine($"[AchievementTrackingService] {message}");
+        // Debug.WriteLine is compiled out of Release, so the poll trace only reaches a tester's
+        // machine through the diagnostic file log.
+        CrashLogger.WriteDiagnostic("poll", message);
     }
 
     #endregion

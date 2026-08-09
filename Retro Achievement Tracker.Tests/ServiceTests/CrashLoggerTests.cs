@@ -50,6 +50,81 @@ public class CrashLoggerTests
         Assert.DoesNotThrow(() => CrashLogger.Write("UnitTest", null));
     }
 
+    private static string TodayDiagPath =>
+        Path.Combine(CrashLogger.LogDirectory, $"diag-{DateTime.Now:yyyyMMdd}.log");
+
+    /// <summary>
+    /// The diagnostic trace is the only per-request log that survives a Release build, so it has to
+    /// stay silent by default (no disk churn for ordinary users) and actually write once enabled.
+    /// </summary>
+    [Test]
+    public void WriteDiagnostic_WritesNothingUntilEnabled()
+    {
+        var marker = $"disabled-{Guid.NewGuid():N}";
+        var before = File.Exists(TodayDiagPath) ? ReadShared(TodayDiagPath) : string.Empty;
+
+        CrashLogger.DiagnosticsEnabled = false;
+        CrashLogger.WriteDiagnostic("test", marker);
+
+        var after = File.Exists(TodayDiagPath) ? ReadShared(TodayDiagPath) : string.Empty;
+        Assert.That(after, Is.EqualTo(before), "Diagnostics must be opt-in");
+        Assert.That(after, Does.Not.Contain(marker));
+    }
+
+    [Test]
+    public void WriteDiagnostic_RecordsCategoryAndMessageWhenEnabled()
+    {
+        var marker = $"enabled-{Guid.NewGuid():N}";
+
+        CrashLogger.DiagnosticsEnabled = true;
+        try
+        {
+            CrashLogger.WriteDiagnostic("poll", marker);
+        }
+        finally
+        {
+            CrashLogger.DiagnosticsEnabled = false;
+        }
+
+        var contents = ReadShared(TodayDiagPath);
+        Assert.Multiple(() =>
+        {
+            Assert.That(contents, Does.Contain(marker), "The message should reach disk");
+            Assert.That(contents, Does.Contain("[poll]"), "The category tags which subsystem spoke");
+        });
+    }
+
+    /// <summary>
+    /// Testers open this file in Notepad and paste it into Discord, where the default Windows
+    /// encoding renders a UTF-8 em-dash as "a-tilde-euro-mdash". Log lines are full of them because
+    /// the source strings use typographic punctuation, so the writer flattens to ASCII.
+    /// </summary>
+    [Test]
+    public void WriteDiagnostic_FlattensTypographicPunctuationToAscii()
+    {
+        var marker = Guid.NewGuid().ToString("N");
+
+        CrashLogger.DiagnosticsEnabled = true;
+        try
+        {
+            CrashLogger.WriteDiagnostic("test", $"{marker} poll success — count… “quoted”");
+        }
+        finally
+        {
+            CrashLogger.DiagnosticsEnabled = false;
+        }
+
+        var line = ReadShared(TodayDiagPath)
+            .Split('\n')
+            .Last(l => l.Contains(marker));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(line, Does.Contain("poll success - count... \"quoted\""));
+            Assert.That(line.Any(c => c > '~'), Is.False, "No character should survive above plain ASCII");
+        });
+    }
+
     /// <summary>Reads with sharing, since the logger may still hold the file briefly.</summary>
     private static string ReadShared(string path)
     {

@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using System.Windows.Input;
+using RATracker.Core.Localization;
 using RATracker.Models;
 using RATracker.WPF.Models;
 using RATracker.WPF.Services;
@@ -39,6 +40,7 @@ public class MainViewModel : ViewModelBase
     private bool _isPolling;
     private bool _canStart;
     private int _pollingCountdown;
+    private bool _lastPollFailed;
 
     private UserSummary? _userSummary;
     private GameInfo? _currentGame;
@@ -433,7 +435,37 @@ public class MainViewModel : ViewModelBase
     public string StatusMessage
     {
         get => _statusMessage;
-        set => SetProperty(ref _statusMessage, value);
+        set
+        {
+            if (SetProperty(ref _statusMessage, value))
+            {
+                OnPropertyChanged(nameof(HasStatusMessage));
+            }
+        }
+    }
+
+    /// <summary>Whether there is anything worth showing in the status line.</summary>
+    public bool HasStatusMessage => !string.IsNullOrWhiteSpace(StatusMessage);
+
+    /// <summary>
+    /// Whether the most recent poll failed. Drives the status line's colour, and keeps the
+    /// "Next poll in N seconds" countdown from overwriting an error the user has not read yet.
+    /// </summary>
+    public bool LastPollFailed
+    {
+        get => _lastPollFailed;
+        private set => SetProperty(ref _lastPollFailed, value);
+    }
+
+    /// <summary>
+    /// Shows a message in the status line and marks it as an error, so it renders in red and the
+    /// poll countdown does not overwrite it.
+    /// </summary>
+    public void ShowError(string message)
+    {
+        LastPollFailed = true;
+        StatusMessage = message;
+        Log($"Error surfaced to user: {message}");
     }
 
     public string StatusIcon
@@ -497,9 +529,9 @@ public class MainViewModel : ViewModelBase
         }
     }
 
-    public string UserDisplayName => UserSummary?.UserName ?? "Not logged in";
+    public string UserDisplayName => UserSummary?.UserName ?? LocalizationService.Get("Dash_NotLoggedIn");
     public string UserMotto => UserSummary?.Motto ?? string.Empty;
-    public string UserRank => UserSummary?.Rank > 0 ? $"#{UserSummary.Rank}" : "No Rank";
+    public string UserRank => UserSummary?.Rank > 0 ? $"#{UserSummary.Rank}" : LocalizationService.Get("Dash_NoRank");
     public string UserPoints => $"{UserSummary?.TotalPoints ?? 0:N0}";
     public string UserTruePoints => $"({UserSummary?.TotalTruePoints ?? 0:N0})";
     public string UserRatio => UserSummary?.RetroRatio ?? "0.00";
@@ -542,12 +574,12 @@ public class MainViewModel : ViewModelBase
         }
     }
 
-    public string GameTitle => CurrentGame?.Title ?? "No game loaded";
+    public string GameTitle => CurrentGame?.Title ?? LocalizationService.Get("Dash_NoGameLoaded");
     public string GameConsole => CurrentGame?.ConsoleName ?? string.Empty;
-    public string GameDeveloper => CurrentGame?.Developer ?? "Unknown";
-    public string GamePublisher => CurrentGame?.Publisher ?? "Unknown";
-    public string GameGenre => CurrentGame?.Genre ?? "Unknown";
-    public string GameReleased => CurrentGame?.Released ?? "Unknown";
+    public string GameDeveloper => CurrentGame?.Developer ?? LocalizationService.Get("Dash_Unknown");
+    public string GamePublisher => CurrentGame?.Publisher ?? LocalizationService.Get("Dash_Unknown");
+    public string GameGenre => CurrentGame?.Genre ?? LocalizationService.Get("Dash_Unknown");
+    public string GameReleased => CurrentGame?.Released ?? LocalizationService.Get("Dash_Unknown");
     public string GameBadgeUri => CurrentGame?.BadgeUri ?? string.Empty;
 
     /// <summary>
@@ -1381,6 +1413,24 @@ public class MainViewModel : ViewModelBase
     public event EventHandler? LoginRequired;
 
     /// <summary>
+    /// Blocks a start that could only ever fail, and explains why.
+    ///
+    /// <para>RetroAchievements authenticates the API with a Web API key — an <c>X-API-Key</c> header
+    /// on v2, a <c>y=</c> parameter on v1. A browser session authenticates the website and nothing
+    /// else. Without a key both tiers return 401 on every call, so polling would run indefinitely
+    /// against a dead credential while the UI showed a healthy "Stop" button and an empty dashboard.
+    /// </para>
+    /// </summary>
+    /// <returns><c>true</c> when a key is present and starting may proceed.</returns>
+    private bool RequireApiKey()
+    {
+        if (!string.IsNullOrWhiteSpace(ApiKey)) return true;
+
+        ShowError(LocalizationService.Get("Status_ApiKeyMissing"));
+        return false;
+    }
+
+    /// <summary>
     /// Called by MainWindow after a successful browser login to continue starting.
     /// </summary>
     public void StartWithSession()
@@ -1390,6 +1440,8 @@ public class MainViewModel : ViewModelBase
 
         IsSessionAuthenticated = true;
         SessionStatus = session.StatusText;
+
+        if (!RequireApiKey()) return;
 
         var featureFlags = new FeatureFlagService(
             useV2ForMetadata: true,
@@ -1421,6 +1473,11 @@ public class MainViewModel : ViewModelBase
             LoginRequired?.Invoke(this, EventArgs.Empty);
             return;
         }
+
+        // A session alone cannot authenticate the API. Starting without a key produces a poll loop
+        // that 401s forever while the UI looks healthy — which is exactly the failure this guard
+        // exists to prevent. Refuse, and say why.
+        if (!RequireApiKey()) return;
 
         // Create service factory
         var featureFlags = new FeatureFlagService(
@@ -1569,8 +1626,10 @@ public class MainViewModel : ViewModelBase
             PollingCountdown = 60; // Reset countdown
             await PollApiAsync();
         }
-        else
+        else if (!LastPollFailed)
         {
+            // Never paint the countdown over an unread error. A failing poll used to have its
+            // reason erased twice a second, which is why a broken install looked like a working one.
             StatusMessage = $"Next poll in {PollingCountdown / 2} seconds...";
         }
     }
@@ -1590,9 +1649,12 @@ public class MainViewModel : ViewModelBase
             if (result.Success)
             {
                 StatusIcon = "?";
+                LastPollFailed = false;
                 if (!result.TriggeredNotifications)
                 {
-                    StatusMessage = "Poll complete - no changes";
+                    // A successful poll can still have nothing to show (an account with no play
+                    // history). Prefer the service's explanation over the generic line.
+                    StatusMessage = result.ErrorMessage ?? "Poll complete - no changes";
                 }
                 Log($"Poll success — notifications={result.TriggeredNotifications}");
 
@@ -1609,6 +1671,7 @@ public class MainViewModel : ViewModelBase
             else
             {
                 StatusIcon = "?";
+                LastPollFailed = true;
                 StatusMessage = result.ErrorMessage ?? "Poll failed";
                 Log($"Poll failed: {result.ErrorMessage}");
 
@@ -1625,6 +1688,7 @@ public class MainViewModel : ViewModelBase
         catch (Exception ex)
         {
             StatusIcon = "?";
+            LastPollFailed = true;
             StatusMessage = $"Error: {ex.Message}";
             Log($"Poll error: {ex}");
         }
@@ -1633,6 +1697,8 @@ public class MainViewModel : ViewModelBase
     private static void Log(string message)
     {
         System.Diagnostics.Debug.WriteLine($"[MainViewModel] {message}");
+        // Debug.WriteLine is stripped from Release; the file log is the only trace a tester has.
+        CrashLogger.WriteDiagnostic("ui", message);
     }
 
     #region Tracking Service Event Handlers

@@ -100,10 +100,13 @@ public sealed class LocalizationService : INotifyPropertyChanged
 
         _culture = culture;
 
-        // Affects date/number formatting as well as resource lookup, so a German user sees German
-        // date separators too.
+        // CurrentUICulture drives resource lookup; CurrentCulture drives date and number formatting.
+        // Both are needed: setting only the former left "0.0%" formatted by the OS regional setting,
+        // so picking English on a German Windows still rendered "0,0%".
         CultureInfo.CurrentUICulture = culture;
         CultureInfo.DefaultThreadCurrentUICulture = culture;
+        CultureInfo.CurrentCulture = culture;
+        CultureInfo.DefaultThreadCurrentCulture = culture;
 
         // "Item[]" is the WPF/Avalonia convention for "every indexer value changed".
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs("Item[]"));

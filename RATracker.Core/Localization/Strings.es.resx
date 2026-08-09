@@ -75,4 +75,12 @@
   <data name="Alerts_ResetDefaults" xml:space="preserve"><value>Restablecer valores</value></data>
   <data name="Common_Browse" xml:space="preserve"><value>Examinar...</value></data>
   <data name="Common_Clear" xml:space="preserve"><value>Borrar</value></data>
+  <data name="Header_ApiKey" xml:space="preserve"><value>Clave de API web</value></data>
+  <data name="Header_ApiKeyHelp" xml:space="preserve"><value>Obligatoria. Cópiala de retroachievements.org &gt; Ajustes &gt; Claves.</value></data>
+  <data name="Dash_NoGameLoaded" xml:space="preserve"><value>Ningún juego cargado</value></data>
+  <data name="Dash_Unknown" xml:space="preserve"><value>Desconocido</value></data>
+  <data name="Dash_NotLoggedIn" xml:space="preserve"><value>Sin iniciar sesión</value></data>
+  <data name="Dash_NoRank" xml:space="preserve"><value>Sin rango</value></data>
+  <data name="Status_ApiKeyMissing" xml:space="preserve"><value>Sin clave de API web: el rastreador no puede leer tus juegos. Pega tu clave arriba.</value></data>
+  <data name="Status_ApiKeyScrapeFailed" xml:space="preserve"><value>No se pudo leer la clave de API web automaticamente. Pegala en el cuadro de la clave.</value></data>
 </root>
