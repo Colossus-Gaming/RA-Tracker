@@ -72,9 +72,25 @@ Releases are produced by [`.github/workflows/release.yml`](.github/workflows/rel
 uploads the installer. Developer tooling (the `--probe-*` commands, file logging, the debug game
 pin) compiles only in Debug builds, so a Release build never carries it.
 
+## Mac and Linux (preview): OBS Browser Sources
+
+`RATracker.Overlays` runs the same tracking on macOS, Linux or Windows and serves each overlay as a web
+page for an OBS **Browser** source, so no overlay windows or window capture are involved. The pages are
+transparent, and OBS shows them the same on every platform.
+
+1. Start it: `dotnet run --project RATracker.Overlays` from a clone, or run `RATracker.Overlays` from a
+   build (CI publishes Apple Silicon and Intel builds as the `RATracker.Overlays-macos` artifact).
+2. Open <http://localhost:4747>, enter your username and Web API key, and copy the overlay URLs into
+   Browser sources. The page also has Test unlock and Test mastery buttons.
+
+It listens on this computer only (`--urls http://localhost:5000` picks another port). Alerts and Game
+Progress are there so far. On macOS and Linux the API key is saved unencrypted in the settings file,
+because DPAPI is Windows-only, so `RA_USERNAME` and `RA_API_KEY` environment variables may be preferable.
+
 ## Repository Layout
 
 - `Retro Achievement Tracker.WPF/`: WPF app source
+- `RATracker.Overlays/`: cross-platform host serving the overlays as OBS Browser Source pages
 - `Retro Achievement Tracker.Tests/`: NUnit test suite
 - `installer/`: Inno Setup wizard that wraps the Velopack installer
 - `.github/workflows/`: CI and release automation

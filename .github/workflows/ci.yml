@@ -66,3 +66,40 @@ jobs:
             throw "Developer tooling leaked into the Release binary: $($leaked -join ', ')"
           }
           Write-Host "OK - no developer tooling in the Release binary."
+
+  overlays-macos:
+    # The OBS Browser Source host (RATracker.Overlays) is plain net8.0. This proves it publishes and
+    # starts on macOS, and hands Mac testers a build. tar keeps the executable bit, which a plain
+    # artifact upload drops.
+    runs-on: macos-latest
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up .NET 8
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Publish (Apple Silicon and Intel)
+        run: |
+          for rid in osx-arm64 osx-x64; do
+            dotnet publish RATracker.Overlays/RATracker.Overlays.csproj -c Release -r $rid --self-contained -o out/$rid
+            tar -czf RATracker.Overlays-$rid.tar.gz -C out/$rid .
+          done
+
+      # Started from another folder, as Finder would, so the pages must be found beside the executable.
+      - name: Smoke test
+        run: |
+          cd "$RUNNER_TEMP"
+          "$GITHUB_WORKSPACE/out/osx-arm64/RATracker.Overlays" &
+          pid=$!
+          for i in $(seq 1 30); do curl -sf http://localhost:4747/status && break; sleep 1; done
+          curl -sf http://localhost:4747/alerts.html > /dev/null
+          curl -sf http://localhost:4747/progress.html > /dev/null
+          kill $pid
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: RATracker.Overlays-macos
+          path: RATracker.Overlays-*.tar.gz
