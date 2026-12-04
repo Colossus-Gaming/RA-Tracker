@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>RA Tracker - Game Progress</title>
+<link rel="stylesheet" href="overlay.css">
+<style>
+  #game { display: none; align-items: center; gap: 14px; padding: 12px; }
+  #icon { width: 72px; height: 72px; border-radius: 6px; }
+  #title { font-size: 22px; font-weight: 700; }
+  #console, #points { font-size: 15px; opacity: .85; }
+  #bar { width: 320px; height: 10px; margin: 6px 0; background: rgba(255, 255, 255, .2); border-radius: 5px; overflow: hidden; }
+  #fill { height: 100%; background: #e8b923; }
+</style>
+</head>
+<body>
+<div id="game">
+  <img id="icon" alt="">
+  <div>
+    <div id="title"></div>
+    <div id="console"></div>
+    <div id="bar"><div id="fill"></div></div>
+    <div id="points"></div>
+  </div>
+</div>
+<script src="overlay.js"></script>
+<script>
+  const $ = id => document.getElementById(id);
+  listen({
+    game: g => {
+      $('game').style.display = 'flex';
+      $('icon').src = g.icon;
+      $('title').textContent = g.title;
+      $('console').textContent = g.console;
+      $('fill').style.width = g.percent + '%';
+      $('points').textContent = g.earned + ' / ' + g.total + ' achievements · ' + g.earnedPoints + ' / ' + g.totalPoints + ' pts · ' + g.percent + '%';
+    },
+  });
+</script>
+</body>
+</html>

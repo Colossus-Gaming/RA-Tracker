@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>RA Tracker - Alerts</title>
+<link rel="stylesheet" href="overlay.css">
+<style>
+  #stage { position: absolute; left: 16px; bottom: 16px; }
+  .card { display: flex; align-items: center; gap: 14px; min-width: 360px; max-width: 560px; padding: 12px 18px 12px 12px;
+          background: rgba(20, 22, 34, .92); border: 2px solid #5b8def; border-radius: 10px;
+          transform: translateX(-120%); transition: transform .5s ease; }
+  .card.in { transform: none; }
+  .card.mastery { border-color: #e8b923; }
+  .card img { width: 64px; height: 64px; border-radius: 6px; flex: none; }
+  .heading { font-size: 13px; letter-spacing: .08em; text-transform: uppercase; color: #9fb7ff; }
+  .mastery .heading { color: #e8b923; }
+  .title { font-size: 20px; font-weight: 700; }
+  .line { font-size: 15px; opacity: .85; }
+</style>
+</head>
+<body>
+<div id="stage"></div>
+<script src="overlay.js"></script>
+<script>
+  // ?seconds= sets how long each alert stays on screen.
+  const seconds = Number(new URLSearchParams(location.search).get('seconds')) || 7;
+  const stage = document.getElementById('stage');
+  const queue = [];
+  let busy = false;
+
+  function card(kind, image, heading, title, line) {
+    const el = make('div', 'card ' + kind);
+    if (image) { const img = make('img'); img.src = image; el.append(img); }
+    const text = make('div');
+    text.append(make('div', 'heading', heading), make('div', 'title', title), make('div', 'line', line));
+    el.append(text);
+    return el;
+  }
+
+  async function next() {
+    const el = queue.shift();
+    if (!el) { busy = false; return; }
+    busy = true;
+    stage.replaceChildren(el);
+    el.getBoundingClientRect(); // start the slide from off screen
+    el.classList.add('in');
+    await sleep(seconds * 1000);
+    el.classList.remove('in');
+    await sleep(600);
+    stage.replaceChildren();
+    next();
+  }
+
+  function enqueue(el) { queue.push(el); if (!busy) next(); }
+
+  listen({
+    unlock: a => enqueue(card('unlock', a.badge, a.set ? 'Achievement unlocked · ' + a.set : 'Achievement unlocked',
+                              a.title, a.description + ' (' + a.points + ' pts)')),
+    mastery: g => enqueue(card('mastery', g.icon, 'Mastered', g.title,
+                               g.console + ' · ' + g.achievements + ' achievements · ' + g.points + ' pts')),
+  });
+</script>
+</body>
+</html>

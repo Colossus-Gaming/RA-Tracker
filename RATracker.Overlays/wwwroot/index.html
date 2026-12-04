@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>RA Tracker Overlays</title>
+<style>
+  body { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; max-width: 760px; margin: 32px auto; padding: 0 16px; color: #222; }
+  code { background: #f1f1f4; padding: 2px 6px; border-radius: 4px; }
+  input { padding: 6px; width: 260px; }
+  button { padding: 6px 12px; }
+  td { padding: 6px 12px 6px 0; vertical-align: top; }
+  #status { font-weight: 600; }
+</style>
+</head>
+<body>
+<h1>RA Tracker Overlays</h1>
+<p>Status: <span id="status">…</span></p>
+
+<h2>Your account</h2>
+<form id="account">
+  <p><input id="username" placeholder="RetroAchievements username" autocomplete="username"></p>
+  <p><input id="apiKey" type="password" placeholder="Web API key (Control Panel → Keys)" autocomplete="off"></p>
+  <p><button>Save</button> <span id="saved"></span></p>
+</form>
+
+<h2>Add the overlays to OBS</h2>
+<p>In OBS, add a <b>Browser</b> source for each overlay and paste its URL. Leave the custom CSS as it is: the pages
+are already transparent.</p>
+<table id="overlays">
+  <tr><td>Alerts</td><td><code data-path="/alerts.html"></code></td><td>800 × 200</td></tr>
+  <tr><td>Game Progress</td><td><code data-path="/progress.html"></code></td><td>600 × 120</td></tr>
+</table>
+<p>Add <code>?seconds=10</code> to the Alerts URL to keep each alert on screen longer.</p>
+<p><button data-test="unlock">Test unlock</button> <button data-test="mastery">Test mastery</button></p>
+
+<script>
+  for (const code of document.querySelectorAll('code[data-path]')) code.textContent = location.origin + code.dataset.path;
+
+  async function refresh() {
+    try {
+      const s = await (await fetch('/status')).json();
+      document.getElementById('status').textContent = s.status;
+      const name = document.getElementById('username');
+      if (s.user && !name.value && document.activeElement !== name) name.value = s.user;
+    } catch { document.getElementById('status').textContent = 'The app is not running.'; }
+  }
+  refresh();
+  setInterval(refresh, 3000);
+
+  document.getElementById('account').addEventListener('submit', async e => {
+    e.preventDefault();
+    const response = await fetch('/settings', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: document.getElementById('username').value, apiKey: document.getElementById('apiKey').value }),
+    });
+    document.getElementById('apiKey').value = '';
+    document.getElementById('saved').textContent = response.ok ? 'Saved.' : (await response.json()).error;
+    refresh();
+  });
+
+  for (const button of document.querySelectorAll('button[data-test]')) {
+    button.addEventListener('click', () => fetch('/test/' + button.dataset.test, { method: 'POST' }));
+  }
+</script>
+</body>
+</html>

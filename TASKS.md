@@ -284,6 +284,25 @@ Investigated RAWeb source ([`app/Api/RouteServiceProvider.php`](https://github.c
 |------|--------|------|----------|
 | Focus overlay sizing (vs legacy window) | done | `ViewModels/FocusViewModel.cs` | Compared against the legacy WinForms/HTML focus window (`Forms/FocusWindow.cs` was a fixed 700×165 banner, 140 badge, text auto-fit via textFit). New WPF defaults were already 700×175/140 but the user's saved size had drifted to 1440×789 (tiny text in a huge box). Set a 1400×350 banner (2× the legacy 700×175, ~4:1 ratio): badge 280, fonts 52/72/32/40, spacing 2×. Updated field defaults + `ResetLayoutToDefaults` + saved settings.json; verified live (Focus overlay renders proportionally). |
 
+### STORY-013: Mac Support via OBS Browser Sources
+
+> As a user, I want to run the tracker on a Mac, so I can move my whole stream to macOS. ([retroachievements-layout-manager#45](https://github.com/Colossus-Gaming/retroachievements-layout-manager/issues/45))
+
+**Status:** in-progress
+**Created:** 2026-12-04
+
+| Task | Status | Code | Attempts |
+|------|--------|------|----------|
+| Cross-platform host: core tracking loop + server-sent events | done | `../RATracker.Overlays/Program.cs` | 2026-12-04: net8.0 ASP.NET Core host polls every 30 s with `AchievementTrackingService` and pushes `user`/`game`/`unlock`/`mastery` events; the latest game and user replay to a page that connects later. Loopback only, AllowedHosts against DNS rebinding, POSTs refused from other origins, settings JSON-only. Live run against the real API delivered user, game and test alerts. |
+| Alerts and Game Progress pages | done | `../RATracker.Overlays/wwwroot/` | Transparent pages; alert queue with slide in/out, `?seconds=`. Headless Chrome/Edge screenshots of them failed on this machine (both exit without writing a file), so the look is unchecked. |
+| macOS build + smoke test in CI | done | `../.github/workflows/ci.yml` | `overlays-macos` job publishes osx-arm64/osx-x64, starts the build from another folder (as Finder does) and fetches the pages. |
+| Focus, Achievement List, Recent Unlocks, User Info, Related Media pages | backlog | — | |
+| Custom alert videos (alpha WebM) | backlog | — | OBS's Browser source plays VP9 alpha WebM; serve the chosen file from the host. |
+| Stream label text files from the host | backlog | `Services/StreamLabelService.cs` | |
+| macOS Keychain credential protector | backlog | `Services/CredentialProtection.cs` | Plaintext on macOS/Linux until then. |
+| Signed .app / installer and updates (Velopack) | backlog | — | Needs an Apple Developer ID to avoid the Gatekeeper warning. |
+| Tested on a real Mac in OBS | blocked | — | No Mac here; the #45 author was asked to test. |
+
 ---
 
 ## Backlog
