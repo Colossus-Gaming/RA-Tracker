@@ -327,7 +327,9 @@ public class HybridProgressService : IProgressService, IDisposable
                 var existingIds = new HashSet<int>(progress.Achievements.Select(a => a.Id));
                 var added = 0;
                 var applied = 0;
-                foreach (var a in allAchievements)
+                // v2 names no default order for this list, so put each set in display order, as v1 gives
+                // the core set: the overlays show this list as is and focus its first locked achievement.
+                foreach (var a in allAchievements.OrderBy(a => a.SetType).ThenBy(a => a.SetId).ThenBy(a => a.DisplayOrder).ThenBy(a => a.Id))
                 {
                     if (a.SetId is not long setId || !nonCoreSetIds.Contains(setId)) continue;
                     if (!existingIds.Add(a.Id)) continue;
