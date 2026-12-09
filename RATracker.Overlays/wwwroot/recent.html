@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>RA Tracker - Recent Unlocks</title>
+<!--
+  The current game's most recent unlocks, newest first. OBS Browser source: 450 x 500.
+  Query parameters (colours as hex without #, or a CSS colour name):
+    count=5          how many unlocks to list
+    scale=1          size of badges, text and spacing (1 = 64 px badges, 16 px titles)
+    color=ffffff     text colour
+    accent=ffd700    border and separator colour
+    bg=323232c8      panel background (RRGGBBAA)
+    border=1         0 hides the border
+-->
+<link rel="stylesheet" href="overlay.css">
+<style>
+  :root { --scale: 1; --border: 3px; --color: #fff; --accent: #ffd700; --bg: #323232c8; --o: calc(1.5px * var(--scale)); }
+  #panel { margin: calc(5px * var(--scale)); padding: calc(10px * var(--scale));
+           background: var(--bg); border: calc(var(--border) * var(--scale)) solid var(--accent);
+           border-radius: calc(8px * var(--scale)); box-shadow: 0 calc(3px * var(--scale)) calc(15px * var(--scale)) rgba(0, 0, 0, .6);
+           color: var(--color);
+           text-shadow: calc(-1 * var(--o)) calc(-1 * var(--o)) 1px #000, var(--o) calc(-1 * var(--o)) 1px #000,
+                        calc(-1 * var(--o)) var(--o) 1px #000, var(--o) var(--o) 1px #000; }
+  #panel:empty { display: none; }
+  .row { display: flex; align-items: center; gap: calc(10px * var(--scale));
+         margin-bottom: calc(10px * var(--scale)); padding-bottom: calc(8px * var(--scale));
+         border-bottom: calc(2px * var(--scale)) solid var(--accent); }
+  .badge { width: calc(64px * var(--scale)); height: calc(64px * var(--scale)); border-radius: calc(5px * var(--scale)); object-fit: cover; flex: none; }
+  .text { flex: 1; min-width: 0; }
+  .title { font-size: calc(16px * var(--scale)); font-weight: 700; line-height: 1.4; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .time { font-size: calc(12px * var(--scale)); margin-top: calc(2px * var(--scale)); }
+  .points { font-size: calc(18px * var(--scale)); font-weight: 700; }
+</style>
+</head>
+<body>
+<div id="panel"></div>
+<script src="overlay.js"></script>
+<script>
+  const query = new URLSearchParams(location.search);
+  const count = Number(query.get('count')) || 5;
+  const root = document.documentElement.style;
+  root.setProperty('--scale', Number(query.get('scale')) || 1);
+  for (const name of ['color', 'accent', 'bg']) {
+    const value = query.get(name);
+    if (value) root.setProperty('--' + name, /^[0-9a-f]{3,8}$/i.test(value) ? '#' + value : value);
+  }
+  if (query.get('border') === '0') root.setProperty('--border', '0px');
+
+  const panel = document.getElementById('panel');
+  let earned = [];      // the game's earned achievements, newest first
+  let live = [];        // unlock events since the last game event, newest first
+  let rows = new Map(); // achievement id -> the row on screen, so a repeated game event doesn't re-animate it
+
+  // The API's times are UTC without a zone (the WPF app assumes the same).
+  const when = iso => new Date(/(Z|[+-]\d\d:\d\d)$/i.test(iso) ? iso : iso + 'Z');
+
+  // As RecentUnlocksViewModel.FormatDateEarned.
+  function ago(iso) {
+    if (!iso) return 'Just now'; // a test unlock of a locked achievement
+    const minutes = (Date.now() - when(iso)) / 60000;
+    if (minutes < 1) return 'Just now';
+    if (minutes < 60) return Math.floor(minutes) + 'm ago';
+    if (minutes < 60 * 24) return Math.floor(minutes / 60) + 'h ago';
+    if (minutes < 60 * 24 * 7) return Math.floor(minutes / 60 / 24) + 'd ago';
+    return when(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+  }
+
+  function row(a) {
+    const badge = make('img', 'badge'), title = make('div', 'title'), time = make('div', 'time'), points = make('div', 'points');
+    if (a.badge) badge.src = a.badge; else badge.style.visibility = 'hidden';
+    const text = make('div', 'text');
+    text.append(title, time);
+    const el = make('div', 'row');
+    el.append(badge, text, points);
+    return { el, update(a) { title.textContent = a.title; time.textContent = ago(a.earnedAt); points.textContent = a.points; } };
+  }
+
+  // fresh: the id of a live unlock, animated even if it was already listed.
+  function render(fresh) {
+    const ids = new Set();
+    const cards = [...live, ...earned].filter(a => !ids.has(a.id) && ids.add(a.id)).slice(0, count);
+    const shown = new Map(), entering = [];
+    for (const a of cards) {
+      const r = rows.get(a.id) || row(a);
+      r.update(a);
+      if (!rows.has(a.id) || a.id === fresh) entering.push(r.el);
+      shown.set(a.id, r);
+    }
+    rows = shown;
+    panel.replaceChildren(...[...shown.values()].map(r => r.el));
+    for (const el of entering) {
+      el.animate([{ opacity: 0, transform: 'translateX(-20px)' }, { opacity: 1, transform: 'none' }],
+                 { duration: 400, easing: 'cubic-bezier(.33, 1, .68, 1)' });
+    }
+  }
+
+  listen({
+    // Repeats every 30 s. It already holds every real unlock, so test unlocks drop off here.
+    game: g => {
+      earned = g.achievements.filter(a => a.earnedAt).sort((a, b) => when(b.earnedAt) - when(a.earnedAt));
+      live = [];
+      render();
+    },
+    unlock: a => { live.unshift(a); render(a.id); },
+  });
+</script>
+</body>
+</html>
