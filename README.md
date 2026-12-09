@@ -79,19 +79,26 @@ page for an OBS **Browser** source, so no overlay windows or window capture are 
 transparent, and OBS shows them the same on every platform.
 
 1. Start it: `dotnet run --project RATracker.Overlays` from a clone, or run `RATracker.Overlays` from a
-   build (CI publishes Apple Silicon and Intel builds as the `RATracker.Overlays-macos` artifact).
+   build (CI publishes Apple Silicon and Intel builds as the `RATracker.Overlays-macos` artifact, and a
+   64-bit Linux build as `RATracker.Overlays-linux`).
 2. Open <http://localhost:4747>, enter your username and Web API key, and copy the overlay URLs into
    Browser sources. The page also has Test unlock and Test mastery buttons.
 
 It listens on this computer only (`--urls http://localhost:5000` picks another port). Alerts and Game
-Progress are there so far. On macOS and Linux the API key is saved unencrypted in the settings file,
-because DPAPI is Windows-only, so `RA_USERNAME` and `RA_API_KEY` environment variables may be preferable.
+Progress are there so far. The API key is saved encrypted, with the key kept in the macOS Keychain or
+the Linux keyring (GNOME Keyring or KWallet). On a Linux desktop without a keyring it falls back to a
+key file only you can read; the `RA_USERNAME` and `RA_API_KEY` environment variables avoid saving the
+key at all.
+
+Settings, crash logs and stream-label text files live in `%APPDATA%\RATracker` on Windows and
+`~/.config/RATracker` on macOS and Linux.
 
 ## Repository Layout
 
 - `Retro Achievement Tracker.WPF/`: WPF app source
 - `RATracker.Overlays/`: cross-platform host serving the overlays as OBS Browser Source pages
-- `Retro Achievement Tracker.Tests/`: NUnit test suite
+- `Retro Achievement Tracker.Tests/`: NUnit tests that need WPF (view models, converters, UI automation)
+- `RATracker.CrossPlatform.Tests/`: NUnit tests for the core and the overlay host, run on Windows, macOS and Linux
 - `installer/`: Inno Setup wizard that wraps the Velopack installer
 - `.github/workflows/`: CI and release automation
 - `docs/`: guides, plans, and historical notes

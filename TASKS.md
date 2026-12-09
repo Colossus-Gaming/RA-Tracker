@@ -296,10 +296,11 @@ Investigated RAWeb source ([`app/Api/RouteServiceProvider.php`](https://github.c
 | Cross-platform host: core tracking loop + server-sent events | done | `../RATracker.Overlays/Program.cs` | 2026-12-04: net8.0 ASP.NET Core host polls every 30 s with `AchievementTrackingService` and pushes `user`/`game`/`unlock`/`mastery` events; the latest game and user replay to a page that connects later. Loopback only, AllowedHosts against DNS rebinding, POSTs refused from other origins, settings JSON-only. Live run against the real API delivered user, game and test alerts. |
 | Alerts and Game Progress pages | done | `../RATracker.Overlays/wwwroot/` | Transparent pages; alert queue with slide in/out, `?seconds=`. Headless Chrome/Edge screenshots of them failed on this machine (both exit without writing a file), so the look is unchecked. |
 | macOS build + smoke test in CI | done | `../.github/workflows/ci.yml` | `overlays-macos` job publishes osx-arm64/osx-x64, starts the build from another folder (as Finder does) and fetches the pages. |
+| Linux build + core tests on all three OSes | done | `../.github/workflows/ci.yml`, `../RATracker.CrossPlatform.Tests/` | 2026-12-09: the WPF-free tests moved to a net8.0 project; the `cross-platform` job runs them on macOS and Linux (Windows runs them with the WPF tests) and publishes/smoke-tests osx-arm64, osx-x64 and linux-x64. |
 | Focus, Achievement List, Recent Unlocks, User Info, Related Media pages | backlog | — | |
 | Custom alert videos (alpha WebM) | backlog | — | OBS's Browser source plays VP9 alpha WebM; serve the chosen file from the host. |
-| Stream label text files from the host | backlog | `Services/StreamLabelService.cs` | |
-| macOS Keychain credential protector | backlog | `Services/CredentialProtection.cs` | Plaintext on macOS/Linux until then. |
+| Stream label text files from the host | backlog | `Services/StreamLabelService.cs` | 2026-12-09: labels now go to the settings folder (`RATracker/stream-labels`) instead of the working folder, which is the home folder when opened from Finder and read-only inside an AppImage. Windows users re-point OBS text sources once. The host doesn't write them yet. |
+| macOS Keychain / Linux keyring credential protector | done | `Services/CredentialProtection.cs` | 2026-12-09: AES-256-GCM per secret, one key per user in the Keychain (`security`) or Secret Service (`secret-tool`); owner-only key file when no keyring answers. CI proves both keystores (GNOME Keyring installed on the Linux runner). |
 | Signed .app / installer and updates (Velopack) | backlog | — | Needs an Apple Developer ID to avoid the Gatekeeper warning. |
 | Tested on a real Mac in OBS | blocked | — | No Mac here; the #45 author was asked to test. |
 
