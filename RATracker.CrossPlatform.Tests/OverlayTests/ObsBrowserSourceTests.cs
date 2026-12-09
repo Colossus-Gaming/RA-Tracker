@@ -8,6 +8,8 @@ using System.Text.Json.Nodes;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using RATracker.Models;
+using RATracker.WPF.Models;
+using RATracker.WPF.Services;
 
 namespace RATracker.Tests.OverlayTests;
 
@@ -75,18 +77,7 @@ public class ObsBrowserSourceTests
         host.Hub.PublishGame(game); // also focuses the first locked achievement
         Achievement unlock = host.Hub.Focus!;
 
-        // Last thing before the switch, and failing closed: an output OBS won't report on may be live. Only
-        // the replay buffer may be missing (it needs setting up), and then it isn't running.
-        foreach (string output in new[] { "GetStreamStatus", "GetRecordStatus", "GetVirtualCamStatus", "GetReplayBufferStatus" })
-        {
-            JsonObject? status = await obs.TryCall(output, new { });
-            if (status == null && output == "GetReplayBufferStatus")
-                continue;
-            if ((bool?)status?["outputActive"] != false)
-                Assert.Ignore("That OBS is live or won't say (" + output + "), so the test won't switch its scene.");
-        }
-        JsonObject program = await obs.Call("GetCurrentProgramScene", new { });
-        string? previous = (string?)(program["sceneName"] ?? program["currentProgramSceneName"]);
+        string? previous = await ProgramSceneIfNotLive(obs);
 
         await obs.Call("CreateScene", new { sceneName = scene });
         try
@@ -145,6 +136,181 @@ public class ObsBrowserSourceTests
     /// opaque pixel along its edges, the share of those edge pixels that are green in the scene, the source's fully
     /// transparent share, and how many of those pixels the scene doesn't show as the backdrop's green.
     /// </summary>
+    // Last thing before a test switches scenes, and failing closed: an output OBS won't report on may be live. Only
+    // the replay buffer may be missing (it needs setting up), and then it isn't running. The scene to put back.
+    private static async Task<string?> ProgramSceneIfNotLive(Obs obs)
+    {
+        foreach (string output in new[] { "GetStreamStatus", "GetRecordStatus", "GetVirtualCamStatus", "GetReplayBufferStatus" })
+        {
+            JsonObject? status = await obs.TryCall(output, new { });
+            if (status == null && output == "GetReplayBufferStatus")
+                continue;
+            if ((bool?)status?["outputActive"] != false)
+                Assert.Ignore("That OBS is live or won't say (" + output + "), so the test won't switch its scene.");
+        }
+        JsonObject program = await obs.Call("GetCurrentProgramScene", new { });
+        return (string?)(program["sceneName"] ?? program["currentProgramSceneName"]);
+    }
+
+    // ---- Custom alert videos ------------------------------------------------------------------------------
+
+    // In the 800 x 200 alerts source: the panel at the left, the 320 x 180 video at the right, not overlapping.
+    private const int VideoLeft = 460, VideoTop = 10, VideoWidth = 320, VideoHeight = 180;
+
+    /// <summary>
+    /// A custom alert video with an alpha channel in a real Browser source: fully clear around what the video
+    /// draws, the panel in at the video's In time (0.8 s) and out at its Out time (2.8 s), and nothing left once
+    /// the video ends. Explicit as above, plus RAT_OBS_ALPHA_VIDEO: a 4 s, 320 x 180 VP9 WebM with alpha that draws
+    /// a magenta disc of radius 60 in its middle on a clear background. ffmpeg makes one:
+    ///   ffmpeg -f lavfi -i "color=c=black@0.0:s=320x180:d=4:r=30,format=rgba,geq=r='255':g='0':b='255':a='if(lt(hypot(X-160\,Y-90)\,60)\,255\,0)'" -c:v libvpx-vp9 -pix_fmt yuva420p -auto-alt-ref 0 alpha.webm
+    /// </summary>
+    [Test]
+    public async Task AnAlertVideoWithAlpha_IsClearAroundWhatItDraws_AndCuesThePanel()
+    {
+        List<Frame> frames = await PlayAnAlert(VideoOrIgnore("RAT_OBS_ALPHA_VIDEO"), "alpha");
+        bool Disc(Frame f) => f.Disc > 2000;
+        int firstPanel = frames.FindIndex(f => f.Panel), lastPanel = frames.FindLastIndex(f => f.Panel);
+        Assert.Multiple(() =>
+        {
+            Assert.That(frames.Any(Disc), Is.True, "the video plays: its magenta disc shows");
+            Assert.That(frames.Where(Disc).Select(f => f.CornerAlpha), Has.All.EqualTo(0),
+                "fully clear around the disc while it plays: the video's alpha channel reaches OBS");
+            Assert.That(firstPanel, Is.GreaterThan(0), "the panel comes in");
+            Assert.That(frames.Take(Math.Max(firstPanel, 0)).Any(Disc), Is.True, "the video starts before the panel comes in");
+            Assert.That(frames.Skip(lastPanel + 1).Any(Disc), Is.True, "the panel leaves before the video ends");
+            Assert.That(frames[^1].Drawn, Is.False, "nothing is left once the video has ended");
+        });
+    }
+
+    /// <summary>
+    /// Whether OBS's browser plays an H.264 MP4 alert video at all: RAT_OBS_MP4_VIDEO, any 320 x 180 MP4 of about
+    /// 4 s with no clear pixels (ffmpeg -f lavfi -i testsrc=s=320x180:d=4 -c:v libx264 -pix_fmt yuv420p plain.mp4).
+    /// The page falls back to its built-in animation for a video it can't play, which draws only the panel.
+    /// </summary>
+    [Test]
+    public async Task AnMp4AlertVideo_Plays()
+    {
+        List<Frame> frames = await PlayAnAlert(VideoOrIgnore("RAT_OBS_MP4_VIDEO"), "mp4");
+        Assert.That(frames.Max(f => f.VideoCover), Is.GreaterThan(0.9), "the video covers its place in some frame: it plays");
+    }
+
+    private static string VideoOrIgnore(string variable)
+    {
+        if (Environment.GetEnvironmentVariable("RAT_OBS_URL") is not { Length: > 0 })
+            Assert.Ignore("Set RAT_OBS_URL (and RAT_OBS_PASSWORD) to an OBS this test may add a scene to.");
+        if (Environment.GetEnvironmentVariable(variable) is not { Length: > 0 } video || !File.Exists(video))
+            Assert.Ignore($"Set {variable} to the video file to try.");
+        return Environment.GetEnvironmentVariable(variable)!;
+    }
+
+    /// <summary>What one screenshot of the alerts source shows.</summary>
+    private sealed record Frame(double Seconds, bool Drawn, bool Panel, int Disc, int CornerAlpha, double VideoCover);
+
+    // An unlock in an alerts source playing this video, watched from the first thing it draws until 6 s later.
+    private static async Task<List<Frame>> PlayAnAlert(string video, string label)
+    {
+        string outDir = Environment.GetEnvironmentVariable("RAT_OBS_OUT") ?? TestContext.CurrentContext.WorkDirectory;
+        Directory.CreateDirectory(outDir);
+        AppSettings settings = SettingsService.Instance.Settings;
+        AlertsOverlaySettings saved = settings.AlertsOverlay;
+        settings.AlertsOverlay = new AlertsOverlaySettings
+        {
+            Left = 20, Top = 20, Width = 400, Badge = "Hidden",
+            AchievementVideo = new AlertVideoSettings
+            {
+                Enabled = true, Path = video, X = VideoLeft, Y = VideoTop, Scale = 1,
+                InTime = 800, OutTime = 2800, InSpeed = 0, OutSpeed = 300, InDirection = "Static", OutDirection = "Up",
+            },
+        };
+        string scene = "RAT alert video " + Guid.NewGuid().ToString("N")[..6];
+        string input = scene + " alerts";
+        List<Frame> frames = new();
+        try
+        {
+            await using LiveHost host = await LiveHost.StartAsync(); // sends these settings to the page
+            using Obs obs = await Obs.Connect(Environment.GetEnvironmentVariable("RAT_OBS_URL")!, Environment.GetEnvironmentVariable("RAT_OBS_PASSWORD"));
+            string? previous = await ProgramSceneIfNotLive(obs);
+            await obs.Call("CreateScene", new { sceneName = scene });
+            try
+            {
+                await obs.Call("SetCurrentProgramScene", new { sceneName = scene });
+                await obs.Call("CreateInput", new
+                {
+                    sceneName = scene, inputName = scene + " backdrop", inputKind = "color_source_v3",
+                    inputSettings = new { color = 0xFF00FF00u, width = 1920, height = 1080 }, // ABGR: green
+                });
+                await obs.Call("CreateInput", new
+                {
+                    sceneName = scene, inputName = input, inputKind = "browser_source",
+                    inputSettings = new { url = host.Page("alerts.html").ToString(), width = 800, height = 200 },
+                });
+
+                // An alert shows only an unlock that arrives while the page is connected, and OBS says nothing about
+                // loading it: give it time, then send one unlock (a second could queue behind the first). Its badge
+                // points at this host, so OBS fetches nothing from the internet.
+                await Task.Delay(TimeSpan.FromSeconds(4));
+                Achievement unlock = SampleData.Game().Achievements.First(a => a.DateEarned == null);
+                unlock.BadgeUri = host.Page("no-badge.png").ToString();
+                host.Hub.PublishUnlock(unlock);
+
+                DateTime deadline = DateTime.UtcNow.AddSeconds(10);
+                DateTime? start = null;
+                while (DateTime.UtcNow < deadline && (start == null || DateTime.UtcNow - start < TimeSpan.FromSeconds(6)))
+                {
+                    byte[] png = await Screenshot(obs, input);
+                    Frame frame = Look(Png.Decode(png), start == null ? 0 : (DateTime.UtcNow - start.Value).TotalSeconds);
+                    if (frame.Drawn && start == null)
+                    {
+                        start = DateTime.UtcNow;
+                    }
+                    if (start != null)
+                    {
+                        frames.Add(frame);
+                        if (frames.Count % 5 == 1)
+                            Save(png, Path.Combine(outDir, $"alert-video-{label}-{frame.Seconds:0.0}s.png"));
+                    }
+                    await Task.Delay(100);
+                }
+                Assert.That(frames, Is.Not.Empty, "the alert drew something within 10 s of the unlock");
+                TestContext.WriteLine(string.Join("\n", frames.Select(f => $"{f.Seconds:0.00}s drawn={f.Drawn} panel={f.Panel} disc={f.Disc} corners={f.CornerAlpha} cover={f.VideoCover:0.00}")));
+            }
+            finally
+            {
+                await obs.TryCall("SetCurrentProgramScene", new { sceneName = previous });
+                await obs.TryCall("RemoveScene", new { sceneName = scene });
+                await obs.TryCall("RemoveInput", new { inputName = scene + " backdrop" });
+                await obs.TryCall("RemoveInput", new { inputName = input });
+            }
+        }
+        finally
+        {
+            settings.AlertsOverlay = saved;
+        }
+        return frames;
+    }
+
+    private static Frame Look(Png shot, double seconds)
+    {
+        bool drawn = false;
+        int panel = 0, disc = 0, cover = 0;
+        for (int y = 0; y < shot.Height; y++)
+        {
+            for (int x = 0; x < shot.Width; x++)
+            {
+                ReadOnlySpan<byte> p = shot[x, y];
+                drawn |= p[3] > 0;
+                bool inVideo = x >= VideoLeft && x < VideoLeft + VideoWidth && y >= VideoTop && y < VideoTop + VideoHeight;
+                if (x >= 30 && x < 410 && y >= 30 && y < 60 && p[3] > 100) panel++; // its background is partly see-through
+                if (inVideo && p[3] > 200) cover++;
+                if (inVideo && p[3] > 200 && p[0] > 200 && p[1] < 80 && p[2] > 200) disc++;
+            }
+        }
+        // 10 px in from each corner of the video, well outside its disc.
+        int corners = new[] { (10, 10), (VideoWidth - 11, 10), (10, VideoHeight - 11), (VideoWidth - 11, VideoHeight - 11) }
+            .Max(c => (int)shot[VideoLeft + c.Item1, VideoTop + c.Item2][3]);
+        return new Frame(seconds, drawn, panel > 1000, disc, corners, cover / (double)(VideoWidth * VideoHeight));
+    }
+
     private sealed record Result(string Page, bool ShowsImage, double Drawn, int Image, int EdgeAlpha, double EdgeGreen, double Clear, int ClearNotGreen);
 
     private static Result Measure(string page, bool showsImage, Png source, Png scene)
