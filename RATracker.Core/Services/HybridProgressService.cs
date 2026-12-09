@@ -632,8 +632,10 @@ public class V1ProgressService : IProgressService, IDisposable
         }
         catch (Exception ex)
         {
+            // Not an empty list: the poll would read a refused key or a dropped connection as an account
+            // that has played nothing, and say so instead of showing the error.
             CrashLogger.WriteDiagnostic("v1", $"recently-played failed: {ex.GetType().Name}: {ex.Message}");
-            return new List<RecentlyPlayedGame>();
+            throw;
         }
     }
 
@@ -748,7 +750,8 @@ internal class V1ApiClient : IDisposable
                 // most useful line a tester can send back.
                 CrashLogger.WriteDiagnostic("v1",
                     $"GET {logUrl} -> {(int)response.StatusCode} {response.ReasonPhrase} ({sw.ElapsedMilliseconds}ms)");
-                return default;
+                // Throw rather than return nothing: "RA refused us" is not "the user has none".
+                response.EnsureSuccessStatusCode();
             }
 
             var json = await response.Content.ReadAsStringAsync(cancellationToken);
