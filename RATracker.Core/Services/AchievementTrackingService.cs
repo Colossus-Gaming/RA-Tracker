@@ -222,6 +222,10 @@ public class AchievementTrackingService : IDisposable
 
                     result.GameUpdated = true;
 
+                    // Before the events below: their handlers read the new state, e.g. FindNextFocus
+                    // after the focused achievement unlocks must not find it still locked.
+                    CurrentProgress = newProgress;
+
                     if (isNewGame)
                     {
                         // Initialize tracker for new game (no unlocks detected on first load)
@@ -264,8 +268,6 @@ public class AchievementTrackingService : IDisposable
                             }
                         }
                     }
-
-                    CurrentProgress = newProgress;
                 }
                 else
                 {
