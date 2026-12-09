@@ -12,6 +12,10 @@ on:
 permissions:
   contents: write   # needed to create the release and upload assets
 
+# Avalonia's build tasks send telemetry unless this is set.
+env:
+  AVALONIA_TELEMETRY_OPTOUT: 1
+
 jobs:
   release:
     runs-on: windows-latest
