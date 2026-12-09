@@ -518,7 +518,26 @@ public class StreamLabelService
                 Directory.CreateDirectory(dir);
             }
 
-            File.WriteAllText(path, content);
+            // The game and user labels are rewritten every poll: leave text that hasn't changed alone.
+            if (File.Exists(path) && File.ReadAllText(path) == content)
+            {
+                return;
+            }
+
+            // OBS reads the file whenever it likes, and macOS and Linux don't lock a file being written, so a
+            // rewrite in place can be read empty or half-written. Swap in a finished file instead.
+            string temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+            File.WriteAllText(temp, content);
+            try
+            {
+                File.Move(temp, path, overwrite: true);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                // Windows: a reader has the file open without letting it be replaced. Write in place, as before.
+                File.Delete(temp);
+                File.WriteAllText(path, content);
+            }
         }
         catch (Exception ex)
         {

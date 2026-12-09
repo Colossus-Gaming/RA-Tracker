@@ -268,6 +268,54 @@ public class StreamLabelServiceTests
         });
     }
 
+    // OBS reads a Text source's file whenever it likes. macOS and Linux don't lock a file being written, so a
+    // file rewritten in place can be read empty or half-written: a blank flash on stream.
+    [Test]
+    public void AReader_NeverSeesAnEmptyOrHalfWrittenLabel()
+    {
+        Labels.IsEnabled = true;
+        UserSummary[] users = { new() { UserName = "A", TotalPoints = 1111111111 }, new() { UserName = "A", TotalPoints = 222222222 } };
+        Labels.WriteUserInfoLabels(users[0]);
+        string path = Path.Combine(StreamLabelService.BasePath, "user-info", "points.txt");
+        List<string> seen = new();
+        using CancellationTokenSource stop = new();
+        Task reader = Task.Run(() =>
+        {
+            while (!stop.IsCancellationRequested)
+            {
+                try { seen.Add(File.ReadAllText(path)); }
+                catch (IOException) { } // Windows: the writer has it open
+            }
+        });
+
+        for (int i = 0; i < 2000; i++)
+        {
+            Labels.WriteUserInfoLabels(users[i % 2]);
+        }
+        stop.Cancel();
+        reader.Wait();
+
+        Assert.That(seen, Is.Not.Empty, "the reader read");
+        Assert.That(seen.Distinct(), Is.SubsetOf(new[] { "1111111111", "222222222" }), "every read is a whole value");
+        Assert.That(Directory.EnumerateFiles(Path.GetDirectoryName(path)!, "*.tmp"), Is.Empty, "no files left behind");
+    }
+
+    // The host rewrites the game and user labels every poll; text that hasn't changed is left alone.
+    [Test]
+    public void TheSameTextAgain_LeavesTheFileAlone()
+    {
+        Labels.IsEnabled = true;
+        UserSummary user = new() { UserName = "A", TotalPoints = 10 };
+        Labels.WriteUserInfoLabels(user);
+        string path = Path.Combine(StreamLabelService.BasePath, "user-info", "points.txt");
+        DateTime longAgo = new(2020, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+        File.SetLastWriteTimeUtc(path, longAgo);
+
+        Labels.WriteUserInfoLabels(user);
+
+        Assert.That(File.GetLastWriteTimeUtc(path), Is.EqualTo(longAgo));
+    }
+
     [Test]
     public void ClearAll_EmptiesEveryLabel()
     {
