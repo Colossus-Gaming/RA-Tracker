@@ -33,7 +33,10 @@
       $('title').textContent = g.title;
       $('console').textContent = g.console;
       $('fill').style.width = g.percent + '%';
-      $('points').textContent = g.earned + ' / ' + g.total + ' achievements · ' + g.earnedPoints + ' / ' + g.totalPoints + ' pts · ' + g.percent + '%';
+      // In the browser's language, as user.html: 1,875 / 3,000 and 62.5% in English, 1.875 / 3.000 and 62,5 % in German.
+      const n = x => x.toLocaleString();
+      const percent = (g.percent / 100).toLocaleString(undefined, { style: 'percent', maximumFractionDigits: 2 });
+      $('points').textContent = n(g.earned) + ' / ' + n(g.total) + ' achievements · ' + n(g.earnedPoints) + ' / ' + n(g.totalPoints) + ' pts · ' + percent;
     },
   });
 </script>
