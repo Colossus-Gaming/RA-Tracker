@@ -7,6 +7,7 @@
   body { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; max-width: 980px; margin: 32px auto; padding: 0 16px; color: #222; }
   code { background: #f1f1f4; padding: 2px 6px; border-radius: 4px; }
   input { padding: 6px; width: 260px; }
+  input[type=checkbox] { width: auto; }
   button { padding: 6px 12px; }
   td { padding: 6px 12px 6px 0; vertical-align: top; }
   #status { font-weight: 600; }
@@ -27,6 +28,11 @@
 <h2>Focus</h2>
 <p>The Focus overlay shows the achievement you are going for. When you unlock it, the focus moves on by itself.</p>
 <p><select id="focus" disabled><option>Waiting for a game…</option></select> <button id="setFocus" disabled>Set focus</button></p>
+
+<h2>Stream labels</h2>
+<p>The app can also keep text files up to date for OBS <b>Text</b> sources (Read from file): your points and rank,
+the game and your progress, the focus, recent unlocks and the latest alert.</p>
+<p><label><input type="checkbox" id="labels"> Write stream-label files</label> to <code id="labelsFolder"></code></p>
 
 <h2>Add the overlays to OBS</h2>
 <p>In OBS, add a <b>Browser</b> source for each overlay and paste its URL. Leave the custom CSS as it is: the pages
@@ -69,6 +75,8 @@ are already transparent.</p>
       warning.hidden = s.keyEncrypted !== false;
       warning.textContent = 'No system keyring answered, so your API key is protected only by a file in your settings folder ('
         + s.keyStorage + '). Install GNOME Keyring or KWallet, or use the RA_USERNAME and RA_API_KEY environment variables.';
+      document.getElementById('labels').checked = s.labels.enabled;
+      document.getElementById('labelsFolder').textContent = s.labels.folder;
     } catch { document.getElementById('status').textContent = 'The app is not running.'; }
   }
 
@@ -107,6 +115,15 @@ are already transparent.</p>
     });
     document.getElementById('apiKey').value = '';
     document.getElementById('saved').textContent = response.ok ? 'Saved.' : (await response.json()).error;
+    refresh();
+  });
+
+  document.getElementById('labels').addEventListener('change', async e => {
+    await fetch('/labels', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ enabled: e.target.checked }),
+    });
     refresh();
   });
 
