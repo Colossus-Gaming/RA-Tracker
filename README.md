@@ -67,6 +67,25 @@ dotnet test "Retro Achievement Tracker.Tests/Retro Achievement Tracker.Tests.csp
 dotnet run --project "Retro Achievement Tracker.WPF/Retro Achievement Tracker.WPF.csproj"
 ```
 
+### Tests
+
+- `Retro Achievement Tracker.Tests`: the WPF view models and converters (Windows only).
+- `RATracker.CrossPlatform.Tests`: everything else, run by CI on Windows, macOS and Linux:
+  - the core, the API clients, the credential protectors (DPAPI, macOS Keychain, Linux Secret Service,
+    key file) and the stream-label files;
+  - the OBS Browser Source app end to end against a fake RetroAchievements (WireMock.Net,
+    `Support/FakeRa.cs`): polling, unlocks, refocus, mastery, game switches, subsets, a refused key;
+  - every overlay page and the control page in headless Chromium (Playwright). Install the browser once
+    after a build with `pwsh RATracker.CrossPlatform.Tests/bin/Debug/net8.0/playwright.ps1 install chromium`.
+    Without it those tests are skipped locally; CI sets `RATRACKER_EXPECT_BROWSER=1`, which fails them instead.
+    Screenshots land in `bin/Debug/net8.0/playwright/` (CI uploads them as `page-screenshots-<OS>`).
+- An OBS check runs only on demand: point `RAT_OBS_URL` (and `RAT_OBS_PASSWORD`) at an obs-websocket 5
+  server that may get a scene added, then `dotnet test RATracker.CrossPlatform.Tests --filter Category=Obs`.
+  It loads each page as a Browser source over a green backdrop and checks it is drawn and see-through. It
+  skips an OBS that is streaming or recording, but use a separate OBS rather than the one you stream with.
+- The tests never touch your settings or RetroAchievements: they set `RATRACKER_DATA_DIR` (a temporary data
+  folder), `RATRACKER_RA_SERVER` (the fake) and `RATRACKER_POLL_SECONDS` (a 1-second poll).
+
 Releases are produced by [`.github/workflows/release.yml`](.github/workflows/release.yml) when a
 `v*` tag is pushed on `main`: it publishes a self-contained build, packages it with Velopack, and
 uploads the installer. Developer tooling (the `--probe-*` commands, file logging, the debug game
