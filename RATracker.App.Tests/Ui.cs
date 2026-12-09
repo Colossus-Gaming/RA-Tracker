@@ -36,11 +36,16 @@ internal static class Ui
     /// <summary>A left click in the middle of the control, as the mouse would.</summary>
     public static void Click(this Window window, Control control)
     {
+        // Scroll to it once what the hub posted (a game that just arrived) is laid out: scrolled on the old layout, a
+        // control near the bottom of a grown page stays below the window and the click finds nothing there.
+        Flush();
+        window.UpdateLayout();
         control.BringIntoView();
         window.UpdateLayout();
         Assert.That(control.IsEffectivelyVisible && control.IsEffectivelyEnabled, Is.True, $"{control.Name ?? control.GetType().Name} can be clicked");
         Point middle = control.TranslatePoint(new Point(control.Bounds.Width / 2, control.Bounds.Height / 2), window)
             ?? throw new InvalidOperationException($"{control.Name} is not on the window");
+        Assert.That(new Rect(window.ClientSize).Contains(middle), Is.True, $"{control.Name ?? control.GetType().Name} is in the window, at {middle}");
         window.MouseDown(middle, MouseButton.Left);
         window.MouseUp(middle, MouseButton.Left);
         Flush();
