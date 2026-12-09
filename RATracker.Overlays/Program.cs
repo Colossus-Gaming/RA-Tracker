@@ -255,6 +255,9 @@ namespace RATracker.Overlays
 
         private static string? SetName(Achievement a) => a.SetType == AchievementSetType.Core ? null : a.SetName;
 
+        // The labels name the set, core included, only when the game has more than one, as the WPF app does.
+        private string? LabelSet(Achievement? a) => _game?.AchievementSets.Count > 1 ? a?.SetName : null;
+
         /// <summary>The focused achievement; null when the game has nothing left to unlock.</summary>
         public Achievement? Focus => _focus;
 
@@ -282,7 +285,7 @@ namespace RATracker.Overlays
         {
             _focus = achievement;
             Publish("focus", achievement == null ? null : Card(achievement), replay: true);
-            _labels.WriteFocusLabels(achievement, achievement == null ? null : SetName(achievement));
+            _labels.WriteFocusLabels(achievement, LabelSet(achievement));
         }
 
         public void PublishUser(UserSummary user)
@@ -298,7 +301,7 @@ namespace RATracker.Overlays
         {
             object card = Card(achievement);
             Publish("unlock", card);
-            _labels.WriteAlertLabels(achievement, SetName(achievement));
+            _labels.WriteAlertLabels(achievement, LabelSet(achievement));
             return card;
         }
 
@@ -345,7 +348,7 @@ namespace RATracker.Overlays
             {
                 if (_user != null) _labels.WriteUserInfoLabels(_user);
                 WriteGameLabels();
-                _labels.WriteFocusLabels(_focus, _focus == null ? null : SetName(_focus));
+                _labels.WriteFocusLabels(_focus, LabelSet(_focus));
             }
         }
 
@@ -355,7 +358,7 @@ namespace RATracker.Overlays
         {
             if (_game == null || !_labels.IsEnabled) return;
             GameInfo info = AchievementTrackingService.CreateGameInfoFromProgress(_game);
-            _labels.WriteGameInfoLabels(info);
+            _labels.WriteGameInfoLabels(info, info.HasMultipleSets ? info.ActiveSet?.Name : null);
             _labels.WriteGameProgressLabels(info);
             _labels.WriteRecentUnlocksLabels(_game.Achievements.Where(a => a.DateEarned != null).OrderByDescending(a => a.DateEarned).ToList());
         }

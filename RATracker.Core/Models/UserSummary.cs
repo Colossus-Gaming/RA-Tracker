@@ -19,7 +19,7 @@ public class UserSummary : IEquatable<UserSummary>, ICloneable
         get
         {
             if (TotalPoints == 0) return "0.00";
-            return ((float)TotalTruePoints / TotalPoints).ToString("0.00");
+            return ((float)TotalTruePoints / TotalPoints).ToString("0.00", System.Globalization.CultureInfo.InvariantCulture);
         }
     }
 
