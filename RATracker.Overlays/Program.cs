@@ -413,7 +413,8 @@ namespace RATracker.Overlays
 
             using ServiceFactory factory = new ServiceFactory(username, apiKey);
             AchievementTrackingService tracking = factory.GetTrackingService();
-            tracking.PollingStatusChanged += (_, e) => _hub.Status = e.Status;
+            string? pollingStatus = null;
+            tracking.PollingStatusChanged += (_, e) => _hub.Status = pollingStatus = e.Status;
             tracking.AchievementsUnlocked += (_, e) =>
             {
                 e.Achievements.ForEach(a => _hub.PublishUnlock(a));
@@ -430,7 +431,12 @@ namespace RATracker.Overlays
             {
                 try
                 {
-                    await tracking.PollAsync(cancellationToken);
+                    // A failed poll (a refused key, RA down) comes back in the result, not as an exception.
+                    // Once polls work again the status goes back to the tracker's own.
+                    PollingResult result = await tracking.PollAsync(cancellationToken);
+                    _hub.Status = result.Success
+                        ? result.ErrorMessage ?? pollingStatus ?? _hub.Status
+                        : "RetroAchievements error: " + result.ErrorMessage;
                     if (tracking.CurrentUser != null)
                     {
                         _hub.PublishUser(tracking.CurrentUser);
