@@ -137,85 +137,53 @@ public class AppSettings
     /// </summary>
     public double FocusWindowHeight { get; set; } = 175;
 
-    /// <summary>
-    /// Gets or sets the badge size in the Focus overlay.
-    /// </summary>
-    public double FocusBadgeSize { get; set; } = 140;
+    // The focus page's look lives in FocusOverlay; these keys keep the settings.json the WPF app reads and writes.
+
+    public double FocusBadgeSize { get => FocusOverlay.BadgeSize; set => FocusOverlay.BadgeSize = value; }
+    public double FocusBadgeCornerRadius { get => FocusOverlay.BadgeRadius; set => FocusOverlay.BadgeRadius = value; }
+    public double FocusContainerCornerRadius { get => FocusOverlay.Radius; set => FocusOverlay.Radius = value; }
+    public double FocusContainerMargin { get => FocusOverlay.Margin; set => FocusOverlay.Margin = value; }
+    public double FocusContentSpacing { get => FocusOverlay.Spacing; set => FocusOverlay.Spacing = value; }
+    public bool FocusShowBadge { get => FocusOverlay.Badge; set => FocusOverlay.Badge = value; }
+    public bool FocusShowTitle { get => FocusOverlay.Title; set => FocusOverlay.Title = value; }
+    public bool FocusShowLine { get => FocusOverlay.Line; set => FocusOverlay.Line = value; }
+    public bool FocusShowPoints { get => FocusOverlay.Points; set => FocusOverlay.Points = value; }
+    public bool FocusShowDescription { get => FocusOverlay.Description; set => FocusOverlay.Description = value; }
+    public double FocusTitleFontSize { get => FocusOverlay.TitleSize; set => FocusOverlay.TitleSize = value; }
+    public double FocusPointsFontSize { get => FocusOverlay.PointsSize; set => FocusOverlay.PointsSize = value; }
+    public double FocusDescriptionFontSize { get => FocusOverlay.DescriptionSize; set => FocusOverlay.DescriptionSize = value; }
 
     /// <summary>
-    /// Gets or sets the badge corner radius in the Focus overlay.
-    /// </summary>
-    public double FocusBadgeCornerRadius { get; set; } = 5;
-
-    /// <summary>
-    /// Gets or sets the container corner radius in the Focus overlay.
-    /// </summary>
-    public double FocusContainerCornerRadius { get; set; } = 8;
-
-    /// <summary>
-    /// Gets or sets the container margin in the Focus overlay.
-    /// </summary>
-    public double FocusContainerMargin { get; set; } = 5;
-
-    /// <summary>
-    /// Gets or sets the content spacing in the Focus overlay.
-    /// </summary>
-    public double FocusContentSpacing { get; set; } = 15;
-
-    /// <summary>
-    /// Gets or sets whether to show the badge in the Focus overlay.
-    /// </summary>
-    public bool FocusShowBadge { get; set; } = true;
-
-    /// <summary>
-    /// Gets or sets whether to show the title in the Focus overlay.
-    /// </summary>
-    public bool FocusShowTitle { get; set; } = true;
-
-    /// <summary>
-    /// Gets or sets whether to show the separator line in the Focus overlay.
-    /// </summary>
-    public bool FocusShowLine { get; set; } = true;
-
-    /// <summary>
-    /// Gets or sets whether to show the points in the Focus overlay.
-    /// </summary>
-    public bool FocusShowPoints { get; set; } = true;
-
-    /// <summary>
-    /// Gets or sets whether to show the description in the Focus overlay.
-    /// </summary>
-    public bool FocusShowDescription { get; set; } = true;
-
-    /// <summary>
-    /// Gets or sets the title font size in the Focus overlay.
-    /// </summary>
-    public double FocusTitleFontSize { get; set; } = 26;
-
-    /// <summary>
-    /// Gets or sets the points font size in the Focus overlay.
-    /// </summary>
-    public double FocusPointsFontSize { get; set; } = 36;
-
-    /// <summary>
-    /// Gets or sets the description font size in the Focus overlay.
-    /// </summary>
-    public double FocusDescriptionFontSize { get; set; } = 16;
-
-    /// <summary>
-    /// Gets or sets the mastery info font size in the Focus overlay.
+    /// Gets or sets the mastery info font size in the Focus overlay (WPF only: the browser page shows no mastery).
     /// </summary>
     public double FocusMasteryFontSize { get; set; } = 20;
 
-    /// <summary>
-    /// Gets or sets the separator line height in the Focus overlay.
-    /// </summary>
-    public double FocusLineHeight { get; set; } = 4;
+    public double FocusLineHeight { get => FocusOverlay.LineHeight; set => FocusOverlay.LineHeight = value; }
+    public double FocusLineMargin { get => FocusOverlay.LineMargin; set => FocusOverlay.LineMargin = value; }
 
-    /// <summary>
-    /// Gets or sets the separator line margin in the Focus overlay.
-    /// </summary>
-    public double FocusLineMargin { get; set; } = 8;
+    #endregion
+
+    #region Overlay Pages
+
+    // One object per overlay page (see OverlaySettings.cs). A settings.json from before these existed has none of
+    // their sections and gets the defaults.
+
+    /// <summary>focus.html. Saved in the Focus* keys above, not as a section of its own.</summary>
+    [JsonIgnore]
+    public FocusOverlaySettings FocusOverlay { get; set; } = new();
+
+    public UserInfoOverlaySettings UserInfoOverlay { get; set; } = new();
+
+    public GameInfoOverlaySettings GameInfoOverlay { get; set; } = new();
+
+    public GameProgressOverlaySettings GameProgressOverlay { get; set; } = new();
+
+    /// <summary>recent.html; its time zone is RecentUnlocksAutoDetectTimezone and RecentUnlocksTimezoneId.</summary>
+    public RecentUnlocksOverlaySettings RecentUnlocksOverlay { get; set; } = new();
+
+    public AchievementListOverlaySettings AchievementListOverlay { get; set; } = new();
+
+    public RelatedMediaOverlaySettings RelatedMediaOverlay { get; set; } = new();
 
     #endregion
 

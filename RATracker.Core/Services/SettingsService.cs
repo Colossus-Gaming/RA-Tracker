@@ -13,9 +13,9 @@ namespace RATracker.WPF.Services;
 /// </summary>
 public class SettingsService
 {
-    private static readonly Lazy<SettingsService> _instance = new(() => new SettingsService());
+    private static readonly Lazy<SettingsService> _instance = new(() => new SettingsService(DataDirectory));
     
-    private readonly string _settingsDirectory = DataDirectory;
+    private readonly string _settingsDirectory;
     private readonly string _settingsFilePath;
     private readonly JsonSerializerOptions _jsonOptions;
     private AppSettings _currentSettings;
@@ -39,10 +39,12 @@ public class SettingsService
         : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "RATracker");
 
     /// <summary>
-    /// Creates a new SettingsService instance.
+    /// Loads the settings.json in <paramref name="directory"/>. The app uses <see cref="Instance"/>; the tests load
+    /// a folder of their own to prove what a file saved and what an older one loads as.
     /// </summary>
-    private SettingsService()
+    internal SettingsService(string directory)
     {
+        _settingsDirectory = directory;
         _settingsFilePath = Path.Combine(_settingsDirectory, "settings.json");
 
         _jsonOptions = new JsonSerializerOptions
