@@ -117,7 +117,8 @@ public class UnlockDetectionResult
 /// </summary>
 public class ProgressStateTracker
 {
-    private readonly Dictionary<long, HashSet<int>> _previousUnlockedByGame = new();
+    // Per game, the achievements last seen locked. One missing from a later fetch keeps its place here.
+    private readonly Dictionary<long, HashSet<int>> _lockedByGame = new();
     private readonly Dictionary<long, bool> _previousMasteryByGame = new();
     private readonly Dictionary<long, HashSet<long>> _previousCompletedSetsByGame = new();
 
@@ -137,9 +138,9 @@ public class ProgressStateTracker
         var gameId = progress.GameId;
 
         // Get previous state for this game
-        if (!_previousUnlockedByGame.TryGetValue(gameId, out var previousUnlocked))
+        if (!_lockedByGame.TryGetValue(gameId, out var locked))
         {
-            previousUnlocked = new HashSet<int>();
+            locked = new HashSet<int>();
         }
 
         if (!_previousMasteryByGame.TryGetValue(gameId, out var wasMastered))
@@ -152,13 +153,11 @@ public class ProgressStateTracker
             previousCompletedSets = new HashSet<long>();
         }
 
-        // Detect new unlocks
-        var currentUnlocked = new HashSet<int>();
+        // A new unlock is one last seen locked. One that turns up already earned (a subset that failed to
+        // load last time) is old news, not an alert.
         foreach (var achievement in progress.UnlockedAchievements)
         {
-            currentUnlocked.Add(achievement.Id);
-
-            if (!previousUnlocked.Contains(achievement.Id))
+            if (locked.Remove(achievement.Id))
             {
                 var unlockEvent = AchievementUnlockEvent.FromAchievement(achievement, progress.UserId);
                 result.NewUnlocks.Add(unlockEvent);
@@ -197,7 +196,8 @@ public class ProgressStateTracker
         }
 
         // Update state
-        _previousUnlockedByGame[gameId] = currentUnlocked;
+        locked.UnionWith(progress.LockedAchievements.Select(a => a.Id));
+        _lockedByGame[gameId] = locked;
         _previousMasteryByGame[gameId] = progress.IsMastered;
         _previousCompletedSetsByGame[gameId] = new HashSet<long>(
             progress.AchievementSets.Where(s => s.IsCompleted).Select(s => s.SetId));
@@ -211,7 +211,7 @@ public class ProgressStateTracker
     /// </summary>
     public void ResetGame(long gameId)
     {
-        _previousUnlockedByGame.Remove(gameId);
+        _lockedByGame.Remove(gameId);
         _previousMasteryByGame.Remove(gameId);
         _previousCompletedSetsByGame.Remove(gameId);
     }
@@ -221,7 +221,7 @@ public class ProgressStateTracker
     /// </summary>
     public void ResetAll()
     {
-        _previousUnlockedByGame.Clear();
+        _lockedByGame.Clear();
         _previousMasteryByGame.Clear();
         _previousCompletedSetsByGame.Clear();
         PreviousGameId = null;
@@ -233,7 +233,7 @@ public class ProgressStateTracker
     public void InitializeWithProgress(UserGameProgress progress)
     {
         var gameId = progress.GameId;
-        _previousUnlockedByGame[gameId] = new HashSet<int>(progress.UnlockedAchievements.Select(a => a.Id));
+        _lockedByGame[gameId] = new HashSet<int>(progress.LockedAchievements.Select(a => a.Id));
         _previousMasteryByGame[gameId] = progress.IsMastered;
         _previousCompletedSetsByGame[gameId] = new HashSet<long>(
             progress.AchievementSets.Where(s => s.IsCompleted).Select(s => s.SetId));
