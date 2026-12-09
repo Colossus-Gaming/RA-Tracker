@@ -52,7 +52,7 @@ public class DashboardEndToEndTests
         }
         (Settings.Username, Settings.EncryptedApiKey, Settings.EnableStreamLabels,
             Settings.LastPlayedGameId, Settings.LastSelectedSetId, Settings.LastSelectedSetName) = _saved;
-        (Settings.UserInfoOverlay, Settings.FocusOverlay) = (new(), new());
+        (Settings.UserInfoOverlay, Settings.FocusOverlay, Settings.AlertsOverlay) = (new(), new(), new());
         SettingsService.Instance.SaveSettings();
         StreamLabelService.Instance.IsEnabled = false;
         try
@@ -312,6 +312,34 @@ public class DashboardEndToEndTests
         await events.Next("settings", s => s.GetProperty("user").GetProperty("labelSize").GetDouble() == 18
             && s.GetProperty("user").GetProperty("ratio").GetBoolean(), "the defaults, live");
         Assert.That(userInfo.Page.Name, Is.EqualTo("User Info"));
+    }
+
+    [AvaloniaTest]
+    public async Task TheAlertsPage_SendsTestAlerts_SubsetsWithTheirSetType_AndMovesThePanel()
+    {
+        MainWindow window = await OpenAsync();
+        await using EventStream events = await EventStream.OpenAsync(Host);
+        OpenOverlaySettings(window, "Alerts");
+        Assert.That(Shown<Button>(window, "EditLayoutButton").IsVisible, Is.True);
+
+        window.Click(Shown<Button>(window, "AlertTestSubsetUnlock"));
+        JsonElement unlock = await events.Next("unlock");
+        Assert.That((unlock.GetProperty("title").GetString(), unlock.GetProperty("setType").GetString(), unlock.GetProperty("set").GetString()),
+            Is.EqualTo(("Bonus Challenge Complete!", "Bonus", "Bonus")));
+
+        window.Click(Shown<Button>(window, "AlertTestSubsetMastery"));
+        JsonElement mastery = await events.Next("mastery");
+        Assert.That((mastery.GetProperty("setType").GetString(), mastery.GetProperty("set").GetString()), Is.EqualTo(("Bonus", "Bonus")));
+
+        window.Click(Shown<Button>(window, "AlertTestUnlock"));
+        Assert.That((await events.Next("unlock")).GetProperty("setType").GetString(), Is.EqualTo("Core"));
+        window.Click(Shown<Button>(window, "AlertTestMastery"));
+        Assert.That((await events.Next("mastery")).GetProperty("setType").GetString(), Is.EqualTo("Core"));
+
+        Shown<NumericUpDown>(window, "AlertLeft").Value = 64;
+        await events.Next("settings", s => s.GetProperty("alerts").GetProperty("left").GetDouble() == 64, "the panel's new place, live");
+        Assert.That(Settings.AlertAchievementLeft, Is.EqualTo(64));
+        window.Save("7-alerts-settings");
     }
 
     // ---- Helpers ---------------------------------------------------------------------------------------------

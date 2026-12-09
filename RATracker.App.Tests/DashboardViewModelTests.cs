@@ -47,6 +47,7 @@ public class DashboardViewModelTests
 
     private static void ResetOverlaySettings()
     {
+        Settings.AlertsOverlay = new();
         Settings.FocusOverlay = new();
         Settings.UserInfoOverlay = new();
         Settings.GameInfoOverlay = new();
@@ -453,23 +454,30 @@ public class DashboardViewModelTests
     // ---- Overlay Settings -------------------------------------------------------------------------------------
 
     [AvaloniaTest]
-    public void OverlaySettings_HaveAPageForEachOverlay_ButTheAlerts_WithItsUrlAndSize()
+    public void OverlaySettings_HaveAPageForEachOverlay_WithItsUrlAndSize()
     {
         Assert.That(_dashboard.OverlaySettings.Select(p => p.Page.Name), Is.EqualTo(new[]
         {
-            "Focus", "User Info", "Game Info", "Game Progress", "Recent Unlocks", "Achievement List", "Related Media",
+            "Alerts", "Focus", "User Info", "Game Info", "Game Progress", "Recent Unlocks", "Achievement List", "Related Media",
         }));
-        OverlaySettingsPage gameInfo = _dashboard.OverlaySettings[2];
+        OverlaySettingsPage gameInfo = SettingsPage("Game Info");
         Assert.That((gameInfo.Page.Url, gameInfo.Page.Size), Is.EqualTo(("http://localhost:4747/gameinfo.html", "500 × 320")));
         Assert.That(gameInfo.PreviewUrl, Is.EqualTo("http://localhost:4747/gameinfo.html?preview"));
         Assert.That(gameInfo.Toggles.Select(t => t.Label), Is.EqualTo(new[] { "Badge", "Title", "Console", "Developer", "Publisher", "Genre", "Released" }));
-        Assert.That(_dashboard.OverlaySettings[4].TimeZone, Is.Not.Null, "Recent Unlocks has the time zone");
+        Assert.That(SettingsPage("Recent Unlocks").TimeZone, Is.Not.Null, "Recent Unlocks has the time zone");
+        Assert.That(_dashboard.OverlaySettings.Where(p => p.Alerts != null).Select(p => p.Page.Name), Is.EqualTo(new[] { "Alerts" }));
     }
 
     // The WPF app's ranges; every default within them (WPF's Focus reset went past them).
     [AvaloniaTest]
     public void EverySlider_StartsAtItsDefault_WithinTheWpfRange()
     {
+        // The alert container's sliders go wider than the WPF app's, as the layout editor's panel can.
+        Assert.That(SliderRanges("Alerts"), Is.EqualTo(new[]
+        {
+            ("Width", 0.0, 1920.0, 500.0), ("Height", 0, 1080, 0), ("Padding", 0, 100, 15), ("Container corner", 0, 100, 10),
+            ("Badge size", 16, 512, 96), ("Badge corner", 0, 256, 5), ("Content spacing", 0, 100, 15),
+        }));
         Assert.That(SliderRanges("Focus"), Is.EqualTo(new[]
         {
             ("Badge size", 50.0, 200.0, 140.0), ("Badge corner", 0, 50, 5), ("Container corner", 0, 30, 8), ("Container margin", 0, 20, 5),
@@ -517,7 +525,7 @@ public class DashboardViewModelTests
         List<string> changed = new();
         Slider("Focus", "Title font").PropertyChanged += (_, e) => changed.Add(e.PropertyName!);
 
-        _dashboard.OverlaySettings[0].ResetCommand.Execute(null);
+        SettingsPage("Focus").ResetCommand.Execute(null);
 
         Assert.That(JsonSerializer.Serialize(Settings.FocusOverlay), Is.EqualTo(JsonSerializer.Serialize(new FocusOverlaySettings())));
         Assert.That((Settings.FocusTitleFontSize, Settings.FocusBadgeCornerRadius, Settings.FocusShowLine), Is.EqualTo((26.0, 5.0, true)), "not doubled");
@@ -530,7 +538,7 @@ public class DashboardViewModelTests
     [AvaloniaTest]
     public void Reset_OnRecentUnlocks_GoesBackToTheAutomaticTimeZone()
     {
-        OverlaySettingsPage recent = _dashboard.OverlaySettings[4];
+        OverlaySettingsPage recent = SettingsPage("Recent Unlocks");
         recent.TimeZone!.Automatic = false;
         Assert.That(Settings.RecentUnlocksTimezoneId, Is.EqualTo(TimeZoneInfo.Local.Id), "a zone to start from");
         recent.TimeZone.Zone = recent.TimeZone.Zones.First(z => z.Id != TimeZoneInfo.Local.Id);
@@ -564,6 +572,158 @@ public class DashboardViewModelTests
         Assert.That(Slider("Achievement List", "Badge size").Value, Is.EqualTo(100));
         Assert.That(Toggle("Game Info", "Genre").Value, Is.False);
         Assert.That(PublishedSettings().GetProperty("focus").GetProperty("pointsSize").GetDouble(), Is.EqualTo(60), "the pages get them at start");
+    }
+
+    // ---- The Alerts page --------------------------------------------------------------------------------------
+
+    private AlertsOptions Alerts => SettingsPage("Alerts").Alerts!;
+
+    private AlertVideoOptions Video(string name) => Alerts.Videos.Single(v => v.Name == name);
+
+    private JsonElement PublishedAlerts() => PublishedSettings().GetProperty("alerts");
+
+    [AvaloniaTest]
+    public void TheAlertsControls_ChangeTheSavedSettings_AndPublishThem()
+    {
+        List<string> published = new();
+        _hub.Changed += (_, type) => published.Add(type);
+
+        Toggle("Alerts", "Mastery alerts").Value = false;
+        Slider("Alerts", "Width").Value = 640;
+        Slider("Alerts", "Badge size").Value = 64;
+        Alerts.BadgePlacement = "Top";
+        (Alerts.Left, Alerts.Top) = (100, 40);
+        Video("Achievement").X = 300;
+        Video("Achievement").Scale = 1.234m;
+        Video("Mastery").InTime = 250;
+        Video("Mastery").OutDirection = "Right";
+
+        Assert.That(published, Has.Count.EqualTo(10).And.All.EqualTo("settings"), "one each");
+        Assert.Multiple(() =>
+        {
+            Assert.That((Settings.EnableMasteryAlerts, Settings.AlertNotificationWidth, Settings.AlertBadgeSize, Settings.AlertBadgePlacement),
+                Is.EqualTo((false, 640.0, 64.0, "Top")), "the WPF app's keys");
+            Assert.That((Settings.AlertAchievementLeft, Settings.AlertAchievementTop), Is.EqualTo((100.0, 40.0)));
+            Assert.That((Settings.CustomAchievementX, Settings.CustomAchievementScale), Is.EqualTo((300.0, 1.23)), "the scale in hundredths");
+            Assert.That((Settings.CustomMasteryInTime, Settings.CustomMasteryOutDirection), Is.EqualTo((250, "Right")));
+        });
+        JsonElement alerts = PublishedAlerts();
+        Assert.Multiple(() =>
+        {
+            Assert.That(alerts.GetProperty("masteries").GetBoolean(), Is.False);
+            Assert.That(alerts.GetProperty("width").GetDouble(), Is.EqualTo(640));
+            Assert.That(alerts.GetProperty("badgeSize").GetDouble(), Is.EqualTo(64));
+            Assert.That(alerts.GetProperty("badge").GetString(), Is.EqualTo("Top"));
+            Assert.That((alerts.GetProperty("left").GetDouble(), alerts.GetProperty("top").GetDouble()), Is.EqualTo((100.0, 40.0)));
+            Assert.That(alerts.GetProperty("achievementVideo").GetProperty("x").GetDouble(), Is.EqualTo(300));
+            Assert.That(alerts.GetProperty("achievementVideo").GetProperty("scale").GetDouble(), Is.EqualTo(1.23));
+            Assert.That(alerts.GetProperty("masteryVideo").GetProperty("inTime").GetInt32(), Is.EqualTo(250));
+            Assert.That(alerts.GetProperty("masteryVideo").GetProperty("outDirection").GetString(), Is.EqualTo("Right"));
+        });
+    }
+
+    [AvaloniaTest]
+    public void Reset_OnAlerts_RestoresTheContainerShape_NotThePlaceTheSwitchesOrTheVideos()
+    {
+        Slider("Alerts", "Width").Value = 640;
+        Slider("Alerts", "Height").Value = 300;
+        Slider("Alerts", "Content spacing").Value = 40;
+        Alerts.BadgePlacement = "Hidden";
+        Toggle("Alerts", "Achievement alerts").Value = false;
+        (Alerts.Left, Alerts.Top) = (100, 40);
+        Video("Mastery").X = 12;
+        List<string> changed = new();
+        Alerts.PropertyChanged += (_, e) => changed.Add(e.PropertyName!);
+
+        SettingsPage("Alerts").ResetCommand.Execute(null);
+
+        AlertsOverlaySettings defaults = new();
+        Assert.Multiple(() =>
+        {
+            Assert.That((Settings.AlertNotificationWidth, Settings.AlertNotificationHeight, Settings.AlertContentSpacing, Settings.AlertBadgePlacement),
+                Is.EqualTo((defaults.Width, defaults.Height, defaults.Spacing, defaults.Badge)));
+            Assert.That((Slider("Alerts", "Width").Value, Alerts.BadgePlacement), Is.EqualTo((500.0, "Left")), "the controls show it");
+            Assert.That(changed, Does.Contain(nameof(AlertsOptions.BadgePlacement)));
+            Assert.That((Settings.EnableAchievementAlerts, Settings.AlertAchievementLeft, Settings.AlertAchievementTop), Is.EqualTo((false, 100.0, 40.0)), "these stay");
+            Assert.That(Settings.CustomMasteryX, Is.EqualTo(12));
+            Assert.That(PublishedAlerts().GetProperty("width").GetDouble(), Is.EqualTo(500));
+        });
+    }
+
+    [AvaloniaTest]
+    public async Task AChosenVideo_IsSaved_AndThePagesGetItsUrl_NeverItsPath()
+    {
+        // The window's file picker sets Path; no dialog runs headless.
+        string folder = Directory.CreateDirectory(Path.Combine(SettingsService.DataDirectory, "videos-" + Guid.NewGuid().ToString("N")[..8])).FullName;
+        string file = Path.Combine(folder, "my unlock.webm");
+        File.WriteAllBytes(file, new byte[] { 0x1a, 0x45, 0xdf, 0xa3 });
+        List<string> changed = new();
+        Video("Achievement").PropertyChanged += (_, e) => changed.Add(e.PropertyName!);
+        Assert.That(Video("Achievement").FileName, Does.StartWith("No video"));
+
+        Video("Achievement").Path = file;
+
+        Assert.That((Video("Achievement").Enabled, Video("Achievement").FileName), Is.EqualTo((true, "my unlock.webm")), "picking switches it on");
+        Assert.That(changed, Does.Contain("Enabled").And.Contain("FileName"));
+        Assert.That((Settings.CustomAchievementEnabled, Settings.CustomAchievementVideoPath), Is.EqualTo((true, file)));
+        JsonElement video = PublishedAlerts().GetProperty("achievementVideo");
+        Assert.That(video.GetProperty("src").GetString(), Does.StartWith("/video/achievement?v="));
+        Assert.That(PublishedSettings().GetRawText(), Does.Not.Contain("my unlock").And.Not.Contain(folder.Replace("\\", "\\\\")));
+        Assert.That(PublishedAlerts().GetProperty("masteryVideo").GetProperty("src").ValueKind, Is.EqualTo(JsonValueKind.Null), "the other kind has none");
+
+        await _dashboard.DisposeAsync(); // the app closes: saved
+        JsonElement saved = JsonDocument.Parse(File.ReadAllText(Path.Combine(SettingsService.DataDirectory, "settings.json"))).RootElement;
+        Assert.That((saved.GetProperty("customAchievementEnabled").GetBoolean(), saved.GetProperty("customAchievementVideoPath").GetString()), Is.EqualTo((true, file)));
+
+        _hub = new OverlayHub();
+        _dashboard = NewDashboard();
+        Assert.That(Video("Achievement").FileName, Is.EqualTo("my unlock.webm"));
+        Video("Achievement").ClearCommand.Execute(null);
+        Assert.That((Settings.CustomAchievementEnabled, Settings.CustomAchievementVideoPath), Is.EqualTo((false, "")));
+        Assert.That(PublishedAlerts().GetProperty("achievementVideo").GetProperty("src").ValueKind, Is.EqualTo(JsonValueKind.Null));
+    }
+
+    [AvaloniaTest]
+    public void TheLayoutEditor_IsThePagesPreview_AndItsMovesShowInTheApp()
+    {
+        Assert.That(Alerts.EditLayoutUrl, Is.EqualTo("http://localhost:4747/alerts.html?preview&edit"));
+        List<string> changed = new();
+        Video("Mastery").PropertyChanged += (_, e) => changed.Add(e.PropertyName!);
+
+        // As POST /alerts/layout does.
+        Assert.That(_hub.MoveAlert(new AlertLayout(120, 60, null, null, null, null)), Is.True);
+        Assert.That(_hub.MoveAlert(new AlertLayout(null, null, "mastery", 30, -5, 2.5)), Is.True);
+        Ui.Flush();
+
+        Assert.That((Alerts.Left, Alerts.Top), Is.EqualTo((120m, 60m)));
+        Assert.That((Video("Mastery").X, Video("Mastery").Y, Video("Mastery").Scale), Is.EqualTo((30m, -5m, 2.5m)));
+        Assert.That(changed, Does.Contain("Scale"), "the boxes show it");
+        Assert.That((Settings.AlertAchievementLeft, Settings.CustomMasteryScale), Is.EqualTo((120.0, 2.5)));
+    }
+
+    [AvaloniaTest]
+    public void TheWpfAppsUpperCaseDirections_ShowByName_AndStayUntilChanged()
+    {
+        (Settings.CustomAchievementInDirection, Settings.CustomAchievementOutDirection) = ("STATIC", "UP");
+
+        Assert.That((Video("Achievement").InDirection, Video("Achievement").OutDirection), Is.EqualTo(("Static", "Up")));
+        Video("Achievement").InDirection = "Static";
+        Assert.That(Settings.CustomAchievementInDirection, Is.EqualTo("STATIC"), "the same direction: nothing to save");
+        Video("Achievement").InDirection = "Left";
+        Assert.That(Settings.CustomAchievementInDirection, Is.EqualTo("Left"));
+    }
+
+    [AvaloniaTest]
+    public void TheAlertsPagesTestButtons_SendEachTestAlert()
+    {
+        List<string> types = Record();
+
+        Alerts.TestUnlockCommand.Execute(null);
+        Alerts.TestMasteryCommand.Execute(null);
+        Alerts.TestSubsetUnlockCommand.Execute(null);
+        Alerts.TestSubsetMasteryCommand.Execute(null);
+
+        Assert.That(types, Is.EqualTo(new[] { "unlock", "mastery", "unlock", "mastery" }));
     }
 
     [AvaloniaTest]

@@ -57,7 +57,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         Username = EnvironmentCredentials.GetUsername() ?? _settings.Settings.Username;
         ApiKey = EnvironmentCredentials.GetApiKey() ?? _settings.GetApiKey();
         Pages = OverlayPages.Select(p => new OverlayPage(p.Name, address.TrimEnd('/') + p.Path, p.Size)).ToList();
-        OverlaySettings = OverlaySettingsPage.All(_settings.Settings, name => Pages.Single(p => p.Name == name), OnOverlaySettingChanged);
+        OverlaySettings = OverlaySettingsPage.All(_settings.Settings, name => Pages.Single(p => p.Name == name), hub, OnOverlaySettingChanged);
 
         hub.Changed += OnHubChanged;
         SyncStatus();
@@ -115,6 +115,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
             case "user": SyncUser(); break;
             case "game": SyncGame(); break;
             case "focus": SyncFocus(); break;
+            case "settings": Alerts.Refresh(); break; // the layout editor moved the panel or a video
         }
     });
 
@@ -478,8 +479,11 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
 
     // ---- Overlay Settings ---------------------------------------------------------------------------------------
 
-    /// <summary>A page of settings for each overlay but the alerts. Changes are saved and reach OBS at once.</summary>
+    /// <summary>A page of settings for each overlay. Changes are saved and reach OBS at once.</summary>
     public IReadOnlyList<OverlaySettingsPage> OverlaySettings { get; }
+
+    /// <summary>The Alerts page's own controls.</summary>
+    public AlertsOptions Alerts => OverlaySettings.Select(p => p.Alerts).OfType<AlertsOptions>().Single();
 
     private void OnOverlaySettingChanged()
     {

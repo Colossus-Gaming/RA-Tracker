@@ -253,6 +253,9 @@
                                             <Button Name="PreviewButton" Content="Open preview" Click="OnPreview"
                                                     ToolTip.Tip="The page with sample data, in your browser. Your settings apply to it as you change them."/>
                                             <Button Name="ResetButton" Content="Reset" Command="{Binding ResetCommand}"/>
+                                            <Button Name="EditLayoutButton" Content="Edit layout" Click="OnEditLayout"
+                                                    IsVisible="{Binding Alerts, Converter={x:Static ObjectConverters.IsNotNull}}"
+                                                    ToolTip.Tip="The layout editor, in your browser: drag the panel and the videos, scroll on a video to scale it."/>
                                         </StackPanel>
                                         <TextBlock Classes="muted" Text="{Binding Note}" TextWrapping="Wrap"
                                                    IsVisible="{Binding Note, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
@@ -298,6 +301,72 @@
                                             </DataTemplate>
                                         </ComboBox.ItemTemplate>
                                     </ComboBox>
+                                </StackPanel>
+
+                                <!-- Alerts: where the badge and the panel sit, the test alerts, the custom videos. -->
+                                <StackPanel Spacing="10" IsVisible="{Binding Alerts, Converter={x:Static ObjectConverters.IsNotNull}}">
+                                    <Grid ColumnDefinitions="150,Auto">
+                                        <TextBlock Text="Badge" VerticalAlignment="Center"/>
+                                        <ComboBox Name="BadgePlacement" Grid.Column="1" Width="160"
+                                                  ItemsSource="{x:Static app:AlertsOptions.Placements}" SelectedItem="{Binding Alerts.BadgePlacement}"/>
+                                    </Grid>
+                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                        <TextBlock Text="Panel position" Width="142" VerticalAlignment="Center"/>
+                                        <TextBlock Text="X" VerticalAlignment="Center"/>
+                                        <NumericUpDown Name="AlertLeft" Value="{Binding Alerts.Left}" Minimum="-4000" Maximum="8000" Increment="1" FormatString="0" Width="130"/>
+                                        <TextBlock Text="Y" VerticalAlignment="Center"/>
+                                        <NumericUpDown Name="AlertTop" Value="{Binding Alerts.Top}" Minimum="-4000" Maximum="8000" Increment="1" FormatString="0" Width="130"/>
+                                    </StackPanel>
+                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                        <TextBlock Text="Test alerts" Width="142" VerticalAlignment="Center"/>
+                                        <Button Name="AlertTestUnlock" Content="Unlock" Command="{Binding Alerts.TestUnlockCommand}"/>
+                                        <Button Name="AlertTestMastery" Content="Mastery" Command="{Binding Alerts.TestMasteryCommand}"/>
+                                        <Button Name="AlertTestSubsetUnlock" Content="Subset unlock" Command="{Binding Alerts.TestSubsetUnlockCommand}"/>
+                                        <Button Name="AlertTestSubsetMastery" Content="Subset mastery" Command="{Binding Alerts.TestSubsetMasteryCommand}"/>
+                                    </StackPanel>
+
+                                    <ItemsControl Name="AlertVideos" ItemsSource="{Binding Alerts.Videos}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate x:DataType="app:AlertVideoOptions">
+                                                <Border Classes="card" Margin="0,0,0,10">
+                                                    <StackPanel Spacing="8">
+                                                        <StackPanel Orientation="Horizontal" Spacing="16">
+                                                            <TextBlock Classes="header" Margin="0" Text="{Binding Name, StringFormat='{}{0} video'}"/>
+                                                            <CheckBox Name="VideoEnabled" Content="Play it" IsChecked="{Binding Enabled}"/>
+                                                        </StackPanel>
+                                                        <StackPanel Orientation="Horizontal" Spacing="8">
+                                                            <TextBlock Name="VideoFile" Text="{Binding FileName}" VerticalAlignment="Center" MinWidth="260"/>
+                                                            <Button Name="ChooseVideo" Content="Choose…" Click="OnChooseVideo"
+                                                                    ToolTip.Tip="A WebM (best in OBS: it keeps transparency) or an MP4."/>
+                                                            <Button Name="ClearVideo" Content="Clear" Command="{Binding ClearCommand}"/>
+                                                        </StackPanel>
+                                                        <Grid ColumnDefinitions="90,140,24,90,140" RowDefinitions="Auto,Auto,Auto,Auto,Auto" RowSpacing="6">
+                                                            <TextBlock Text="X" VerticalAlignment="Center"/>
+                                                            <NumericUpDown Grid.Column="1" Value="{Binding X}" Minimum="-4000" Maximum="8000" Increment="1" FormatString="0"/>
+                                                            <TextBlock Grid.Column="3" Text="Y" VerticalAlignment="Center"/>
+                                                            <NumericUpDown Grid.Column="4" Value="{Binding Y}" Minimum="-4000" Maximum="8000" Increment="1" FormatString="0"/>
+                                                            <TextBlock Grid.Row="1" Text="Scale" VerticalAlignment="Center"/>
+                                                            <NumericUpDown Grid.Row="1" Grid.Column="1" Value="{Binding Scale}" Minimum="0.05" Maximum="10" Increment="0.05" FormatString="0.00"/>
+                                                            <TextBlock Grid.Row="2" Text="In at (ms)" VerticalAlignment="Center"/>
+                                                            <NumericUpDown Grid.Row="2" Grid.Column="1" Value="{Binding InTime}" Minimum="0" Maximum="600000" Increment="100" FormatString="0"/>
+                                                            <TextBlock Grid.Row="2" Grid.Column="3" Text="Out at (ms)" VerticalAlignment="Center"/>
+                                                            <NumericUpDown Grid.Row="2" Grid.Column="4" Value="{Binding OutTime}" Minimum="0" Maximum="600000" Increment="100" FormatString="0"/>
+                                                            <TextBlock Grid.Row="3" Text="In from" VerticalAlignment="Center"/>
+                                                            <ComboBox Grid.Row="3" Grid.Column="1" HorizontalAlignment="Stretch"
+                                                                      ItemsSource="{x:Static app:AlertVideoOptions.Directions}" SelectedItem="{Binding InDirection}"/>
+                                                            <TextBlock Grid.Row="3" Grid.Column="3" Text="Out to" VerticalAlignment="Center"/>
+                                                            <ComboBox Grid.Row="3" Grid.Column="4" HorizontalAlignment="Stretch"
+                                                                      ItemsSource="{x:Static app:AlertVideoOptions.Directions}" SelectedItem="{Binding OutDirection}"/>
+                                                            <TextBlock Grid.Row="4" Text="In speed (ms)" VerticalAlignment="Center"/>
+                                                            <NumericUpDown Grid.Row="4" Grid.Column="1" Value="{Binding InSpeed}" Minimum="0" Maximum="10000" Increment="50" FormatString="0"/>
+                                                            <TextBlock Grid.Row="4" Grid.Column="3" Text="Out speed (ms)" VerticalAlignment="Center"/>
+                                                            <NumericUpDown Grid.Row="4" Grid.Column="4" Value="{Binding OutSpeed}" Minimum="0" Maximum="10000" Increment="50" FormatString="0"/>
+                                                        </Grid>
+                                                    </StackPanel>
+                                                </Border>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
                                 </StackPanel>
                             </StackPanel>
                         </ScrollViewer>
