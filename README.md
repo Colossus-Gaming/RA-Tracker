@@ -2,6 +2,8 @@
 
 RetroAchievements overlay tracker for streamers, built on WPF (.NET 8).
 
+If the tracker helps your streams, you can support its development on [Ko-fi](https://ko-fi.com/lamarrhodes).
+
 ## Install
 
 1. Download **`RATracker-Setup-<version>.exe`** from the [latest release](https://github.com/Colossus-Gaming/RA-Tracker/releases/latest).
