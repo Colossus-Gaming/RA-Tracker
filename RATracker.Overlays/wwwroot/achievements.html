@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<!--
+  Achievement List: every achievement of the current game's set as a badge grid. Earned badges come first,
+  in colour with a gold border; locked ones use RetroAchievements' grey _lock.png badge.
+  Default size 640 x 488 (8 x 6 badges). Other sizes: 76 x columns + 32 by 76 x rows + 32, at the default badge size.
+  ?size=64         badge size in px
+  ?spacing=4       space around each badge in px
+  ?order=unlocked  earned badges first; order=display keeps RetroAchievements' display order
+  ?set=core        which set of a multi-set game: a set's name, or a type such as Bonus (falls back to core)
+  ?scroll=0        seconds per page when the list is longer than the box; 0 keeps it still
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>RA Tracker - Achievement List</title>
+<link rel="stylesheet" href="overlay.css">
+<style>
+  :root { --size: 64px; --gap: 4px; }
+  #panel { display: none; position: absolute; top: 5px; right: 5px; bottom: 5px; left: 5px; box-sizing: border-box;
+           background: rgba(30, 30, 30, .78); border: 3px solid #ffd700; border-radius: 8px;
+           box-shadow: 0 3px 15px rgba(0, 0, 0, .6); animation: show .4s cubic-bezier(.34, 1.3, .64, 1); }
+  @keyframes show { from { opacity: 0; transform: scale(.95); } }
+  #grid { height: 100%; box-sizing: border-box; padding: 8px; overflow-y: auto; display: grid;
+          grid-template-columns: repeat(auto-fill, calc(var(--size) + 4px + 2 * var(--gap)));
+          justify-content: center; align-content: start; }
+  #grid::-webkit-scrollbar { display: none; } /* still scrolls with the wheel in OBS's Interact window */
+  .tile { margin: var(--gap); }
+  .badge { display: block; width: var(--size); height: var(--size); object-fit: cover;
+           border: 2px solid #272727; border-radius: 3px; }
+  .earned .badge { border-color: #ffd700; }
+  /* Live unlock: a card flip (the badge turns to colour edge-on), then a gold glow. */
+  .badge.flip { animation: flip .6s, glow .7s .3s; }
+  @keyframes flip { from { animation-timing-function: ease-in; } 50% { transform: scaleX(0); animation-timing-function: ease-out; } }
+  @keyframes glow { 50% { box-shadow: 0 0 45px #ffd700; } }
+</style>
+</head>
+<body>
+<div id="panel"><div id="grid"></div></div>
+<script src="overlay.js"></script>
+<script>
+  const q = new URLSearchParams(location.search);
+  const size = Number(q.get('size')) || 64;
+  const spacing = q.has('spacing') ? Number(q.get('spacing')) || 0 : 4;
+  const unlockedFirst = q.get('order') !== 'display';
+  const set = (q.get('set') || 'core').toLowerCase();
+  const scroll = Number(q.get('scroll')) || 0;
+  const tile = size + 4 + 2 * spacing;
+  document.documentElement.style.setProperty('--size', size + 'px');
+  document.documentElement.style.setProperty('--gap', spacing + 'px');
+
+  const panel = document.getElementById('panel');
+  const grid = document.getElementById('grid');
+  const tiles = new Map(); // achievement id -> { el, img, badge, earned }, in display order
+  let shownIds = null;
+
+  // One set at a time, as the WPF overlay follows the set dropdown.
+  function pick(g) {
+    const all = g.achievements || [];
+    const list = all.filter(a => [a.set, a.setType].some(v => v && v.toLowerCase() === set));
+    return list.length ? list : all.filter(a => !a.set);
+  }
+
+  function paint(t) {
+    t.img.src = t.earned ? t.badge : t.badge.replace(/\.png$/i, '_lock.png');
+    t.el.classList.toggle('earned', t.earned);
+  }
+
+  // Tiles keep their DOM place and move with CSS order, so a reorder never restarts their animations.
+  // Animated moves slide each badge from its old grid slot to the new one.
+  function sort(animate) {
+    const all = [...tiles.values()];
+    const before = animate ? all.map(t => t.el.getBoundingClientRect()) : [];
+    const ordered = unlockedFirst ? all.filter(t => t.earned).concat(all.filter(t => !t.earned)) : all;
+    ordered.forEach((t, i) => { t.el.style.order = i; });
+    if (!animate) return;
+    all.forEach((t, i) => {
+      const after = t.el.getBoundingClientRect();
+      const dx = before[i].left - after.left, dy = before[i].top - after.top;
+      if (dx || dy) t.el.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'none' }], { duration: 450, easing: 'ease-in-out' });
+    });
+  }
+
+  function build(list) {
+    tiles.clear();
+    grid.replaceChildren(...list.map(a => {
+      const t = { el: make('div', 'tile'), img: make('img', 'badge'), badge: a.badge, earned: !!a.earnedAt };
+      t.img.alt = '';
+      t.el.append(t.img);
+      tiles.set(a.id, t);
+      paint(t);
+      if (!t.earned) new Image().src = a.badge; // load the colour badge now, so an unlock reveals it at once
+      return t.el;
+    }));
+    grid.scrollTop = 0;
+    sort(false);
+  }
+
+  function unlock(t) {
+    t.earned = true;
+    t.img.classList.add('flip');
+    setTimeout(() => paint(t), 300);   // mid-flip, edge-on
+    setTimeout(() => sort(true), 700); // after the flip, slide into the earned group
+  }
+
+  // The game event repeats every poll: rebuild only for a new game or set, otherwise touch what changed.
+  function show(g) {
+    const list = pick(g);
+    panel.style.display = list.length ? 'block' : 'none';
+    const ids = list.map(a => a.id).join();
+    if (ids !== shownIds) { shownIds = ids; build(list); return; }
+    for (const a of list) {
+      const t = tiles.get(a.id);
+      if (!!a.earnedAt === t.earned) continue;
+      if (a.earnedAt) { unlock(t); continue; }
+      t.earned = false; // reset on the RetroAchievements site
+      paint(t);
+      sort(true);
+    }
+  }
+
+  if (scroll > 0) setInterval(() => {
+    const rows = Math.max(1, Math.floor((grid.clientHeight - 16) / tile));
+    const atEnd = grid.scrollTop + grid.clientHeight >= grid.scrollHeight - 1;
+    grid.scrollTo({ top: atEnd ? 0 : grid.scrollTop + rows * tile, behavior: 'smooth' });
+  }, scroll * 1000);
+
+  listen({
+    game: show,
+    unlock: a => { const t = tiles.get(a.id); if (t && !t.earned) unlock(t); },
+  });
+</script>
+</body>
+</html>
