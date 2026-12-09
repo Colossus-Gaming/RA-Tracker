@@ -140,6 +140,10 @@ public class AchievementListPageTests : PageFixture
 
         await Context.Clock.RunForAsync(5000);
         await Expect(Page.Locator("#grid")).ToHaveJSPropertyAsync("scrollTop", 152); // two rows of 76 px
+        Assert.That(await Page.Locator("#grid").EvaluateAsync<int>(
+            @"g => { const top = g.getBoundingClientRect().top;
+                     return [...g.querySelectorAll('.badge')].filter(b => { const r = b.getBoundingClientRect(); return r.top < top && r.bottom > top; }).length; }"),
+            Is.Zero, "no badge of the previous page shows cut off at the top");
         await ShotAsync("page2");
 
         await Context.Clock.RunForAsync(5000);

@@ -26,6 +26,7 @@
   .row { display: flex; align-items: center; gap: calc(10px * var(--scale));
          margin-bottom: calc(10px * var(--scale)); padding-bottom: calc(8px * var(--scale));
          border-bottom: calc(2px * var(--scale)) solid var(--accent); }
+  .row:last-child { margin-bottom: 0; padding-bottom: 0; border-bottom: 0; } /* lines go between rows only */
   .badge { width: calc(64px * var(--scale)); height: calc(64px * var(--scale)); border-radius: calc(5px * var(--scale)); object-fit: cover; flex: none; }
   .text { flex: 1; min-width: 0; }
   .title { font-size: calc(16px * var(--scale)); font-weight: 700; line-height: 1.4; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

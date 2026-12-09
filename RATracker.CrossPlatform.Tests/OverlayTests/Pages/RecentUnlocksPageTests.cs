@@ -41,6 +41,8 @@ public class RecentUnlocksPageTests : PageFixture
         await Expect(Page.Locator(".row .points")).ToHaveTextAsync(new[] { "10", "10", "10", "5" });
         await Expect(Page.Locator(".row .badge").First).ToHaveAttributeAsync("src", SampleData.Media + "/Badge/103.png");
         await Expect(Page.Locator(".row .badge").First).ToHaveJSPropertyAsync("naturalWidth", 8);
+        Assert.That(await Page.Locator(".row").Nth(2).EvaluateAsync<string>("r => getComputedStyle(r).borderBottomStyle"), Is.EqualTo("solid"), "a line between rows");
+        Assert.That(await Page.Locator(".row").Last.EvaluateAsync<string>("r => getComputedStyle(r).borderBottomStyle"), Is.EqualTo("none"), "no line under the last row");
         await ShotAsync();
     }
 
