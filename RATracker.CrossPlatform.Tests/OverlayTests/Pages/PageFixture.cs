@@ -127,14 +127,16 @@ public abstract class PageFixture
 
     /// <summary>
     /// Pushes overlay settings to the pages, as the app does on every change: the defaults, changed by
-    /// <paramref name="change"/>. <paramref name="set"/> is the app's set picker (null: the core set).
+    /// <paramref name="change"/>. <paramref name="set"/> is the app's set picker (null: the core set). Returns them:
+    /// the alerts layout editor changes them, as it does the app's.
     /// </summary>
-    protected void PushSettings(Action<AppSettings>? change = null, string? set = null)
+    protected AppSettings PushSettings(Action<AppSettings>? change = null, string? set = null)
     {
         AppSettings settings = new();
         change?.Invoke(settings);
         _pushedSettings = true;
         Hub.PublishSettings(settings, set);
+        return settings;
     }
 
     /// <summary>Another page in this test's context, watched like the first.</summary>
