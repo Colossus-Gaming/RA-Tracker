@@ -120,7 +120,106 @@ public class OverlaySettingsTests
             Assert.That((defaults.AchievementListOverlay.Size, defaults.AchievementListOverlay.Spacing, defaults.AchievementListOverlay.UnlockedFirst),
                 Is.EqualTo((64.0, 4.0, true)));
             Assert.That((defaults.RelatedMediaOverlay.Radius, defaults.RelatedMediaOverlay.ImageRadius), Is.EqualTo((8.0, 5.0)));
+            Assert.That((defaults.AlertAchievementLeft, defaults.AlertAchievementTop, defaults.AlertNotificationWidth, defaults.AlertNotificationHeight,
+                defaults.AlertContainerPadding, defaults.AlertContainerCornerRadius, defaults.AlertBadgeSize, defaults.AlertBadgeCornerRadius,
+                defaults.AlertContentSpacing, defaults.AlertBadgePlacement), Is.EqualTo((20.0, 20.0, 500.0, 0.0, 15.0, 10.0, 96.0, 5.0, 15.0, "Left")));
+            Assert.That((defaults.EnableAchievementAlerts, defaults.EnableMasteryAlerts), Is.EqualTo((true, true)));
+            foreach (AlertVideoSettings video in new[] { defaults.AlertsOverlay.AchievementVideo, defaults.AlertsOverlay.MasteryVideo })
+            {
+                Assert.That((video.Enabled, video.Path, video.X, video.Y, video.Scale, video.InTime, video.OutTime, video.InSpeed, video.OutSpeed),
+                    Is.EqualTo((false, "", 0.0, 0.0, 1.0, 0, 5200, 0, 700)));
+                Assert.That((video.InDirection, video.OutDirection), Is.EqualTo(("Static", "Up")));
+            }
         });
+    }
+
+    // Every alert key the WPF app saves, none at its default, as a WPF user's settings.json has them.
+    private const string WpfAlertKeys = """
+        {
+          "alertsWindowWidth": 900,
+          "alertsWindowHeight": 400,
+          "alertAchievementLeft": -12.5,
+          "alertAchievementTop": 140,
+          "alertNotificationWidth": 0,
+          "alertNotificationHeight": 220,
+          "alertContainerPadding": 8,
+          "alertContainerCornerRadius": 0,
+          "alertBadgePlacement": "Top",
+          "alertBadgeSize": 128,
+          "alertBadgeCornerRadius": 64,
+          "alertContentSpacing": 4,
+          "customAchievementEnabled": true,
+          "customAchievementVideoPath": "C:\\Videos\\unlock.webm",
+          "customAchievementX": -300,
+          "customAchievementY": -150.5,
+          "customAchievementScale": 1.75,
+          "customAchievementInTime": 1200,
+          "customAchievementOutTime": 4800,
+          "customAchievementInSpeed": 250,
+          "customAchievementOutSpeed": 900,
+          "customMasteryEnabled": true,
+          "customMasteryVideoPath": "/home/someone/mastered.webm",
+          "customMasteryX": 10,
+          "customMasteryY": 20,
+          "customMasteryScale": 0.5,
+          "customMasteryInTime": 100,
+          "customMasteryOutTime": 9000,
+          "customMasteryInSpeed": 0,
+          "customMasteryOutSpeed": 1500,
+          "customAchievementInDirection": "STATIC",
+          "customAchievementOutDirection": "Down",
+          "customMasteryInDirection": "Left",
+          "customMasteryOutDirection": "RIGHT",
+          "version": 1
+        }
+        """;
+
+    [Test]
+    public void AWpfSettingsJson_WithEveryAlertKey_LoadsUnchanged_AndSavesTheSameKeys()
+    {
+        File.WriteAllText(SettingsJson, WpfAlertKeys);
+
+        SettingsService service = new(_folder);
+        AlertsOverlaySettings alerts = service.Settings.AlertsOverlay;
+        AlertVideoSettings unlock = alerts.AchievementVideo, mastery = alerts.MasteryVideo;
+        Assert.Multiple(() =>
+        {
+            Assert.That((alerts.Left, alerts.Top, alerts.Width, alerts.Height), Is.EqualTo((-12.5, 140.0, 0.0, 220.0)));
+            Assert.That((alerts.Padding, alerts.Radius, alerts.Badge, alerts.BadgeSize, alerts.BadgeRadius, alerts.Spacing),
+                Is.EqualTo((8.0, 0.0, "Top", 128.0, 64.0, 4.0)));
+            Assert.That((alerts.Unlocks, alerts.Masteries), Is.EqualTo((true, true)), "the WPF app saved no switches: on");
+            Assert.That((unlock.Enabled, unlock.Path, unlock.X, unlock.Y, unlock.Scale), Is.EqualTo((true, @"C:\Videos\unlock.webm", -300.0, -150.5, 1.75)));
+            Assert.That((unlock.InTime, unlock.OutTime, unlock.InSpeed, unlock.OutSpeed, unlock.InDirection, unlock.OutDirection),
+                Is.EqualTo((1200, 4800, 250, 900, "STATIC", "Down")), "an old upper-case direction is kept as it is");
+            Assert.That((mastery.Enabled, mastery.Path, mastery.X, mastery.Y, mastery.Scale), Is.EqualTo((true, "/home/someone/mastered.webm", 10.0, 20.0, 0.5)));
+            Assert.That((mastery.InTime, mastery.OutTime, mastery.InSpeed, mastery.OutSpeed, mastery.InDirection, mastery.OutDirection),
+                Is.EqualTo((100, 9000, 0, 1500, "Left", "RIGHT")));
+            Assert.That((service.Settings.AlertsWindowWidth, service.Settings.AlertsWindowHeight), Is.EqualTo((900.0, 400.0)), "the WPF window keeps its size");
+        });
+
+        service.SaveSettings();
+
+        JsonObject before = JsonNode.Parse(WpfAlertKeys)!.AsObject();
+        JsonObject after = JsonNode.Parse(File.ReadAllText(SettingsJson))!.AsObject();
+        foreach ((string key, JsonNode? value) in before)
+        {
+            Assert.That(after[key]?.ToJsonString(), Is.EqualTo(value?.ToJsonString()), key);
+        }
+        Assert.That(after.ContainsKey("alertsOverlay"), Is.False, "the alerts page has no section of its own");
+        Assert.That(((bool)after["enableAchievementAlerts"]!, (bool)after["enableMasteryAlerts"]!), Is.EqualTo((true, true)), "the new switches");
+        Assert.That(JsonSerializer.Serialize(new SettingsService(_folder).Settings), Is.EqualTo(JsonSerializer.Serialize(service.Settings)), "read back alike");
+    }
+
+    [Test]
+    public void TheAlertSwitches_AreSaved()
+    {
+        SettingsService saving = new(_folder);
+        (saving.Settings.AlertsOverlay.Unlocks, saving.Settings.AlertsOverlay.Masteries) = (false, true);
+        saving.SaveSettings();
+
+        AlertsOverlaySettings loaded = new SettingsService(_folder).Settings.AlertsOverlay;
+
+        Assert.That((loaded.Unlocks, loaded.Masteries), Is.EqualTo((false, true)));
     }
 
     private static void AssertDefaults<T>(T actual, T expected) =>
