@@ -61,7 +61,18 @@ app.MapGet("/events", async (HttpContext ctx, OverlayHub hub) =>
     }
 });
 
-app.MapGet("/status", (OverlayHub hub) => new { status = hub.Status, user = hub.UserName });
+app.MapGet("/status", (OverlayHub hub) => new
+{
+    status = hub.Status,
+    user = hub.UserName,
+    // So the page can warn when the API key is not really protected (a Linux desktop without a keyring).
+    keyEncrypted = CredentialProtection.Current.IsEncrypted,
+    keyStorage = CredentialProtection.Current.Description,
+});
+
+// The Focus overlay's achievement, picked on the control page. Only a locked achievement of the
+// current game can be focused.
+app.MapPost("/focus/{id:int}", (int id, OverlayHub hub) => hub.SetFocus(id) ? Results.Ok() : Results.NotFound());
 
 app.MapPost("/test/{kind}", (string kind, OverlayHub hub) => kind switch
 {
@@ -103,6 +114,7 @@ namespace RATracker.Overlays
         // The latest game and user, replayed to a page when it connects (OBS reloads sources on scene changes).
         private readonly Dictionary<string, string> _latest = new();
         private UserGameProgress? _game;
+        private Achievement? _focus;
 
         public string Status { get; set; } = "Starting";
         public string? UserName { get; set; }
@@ -129,7 +141,7 @@ namespace RATracker.Overlays
             return client.Reader;
         }
 
-        public void Publish(string type, object data, bool replay = false)
+        public void Publish(string type, object? data, bool replay = false)
         {
             string message = $"event: {type}\ndata: {JsonSerializer.Serialize(data, Json)}\n\n";
             lock (_gate)
@@ -161,26 +173,86 @@ namespace RATracker.Overlays
                     earnedPoints = game.EarnedPoints,
                     totalPoints = game.TotalPoints,
                     percent = Math.Round(game.CompletionPercentage, 2),
+                    publisher = game.Publisher,
+                    developer = game.Developer,
+                    genre = game.Genre,
+                    released = game.Released,
+                    images = new { title = game.ImageTitle, ingame = game.ImageIngame, boxArt = game.ImageBoxArt },
+                    sets = game.AchievementSets.Select(s => new
+                    {
+                        name = s.SetName,
+                        type = s.SetType.ToString(),
+                        earned = s.EarnedAchievements,
+                        total = s.TotalAchievements,
+                    }),
+                    // In the game's display order, as RetroAchievements lists them.
+                    achievements = game.Achievements.Select(Card),
                 }, replay: true);
+
+                // Keep the focus on a locked achievement of this game. As in the WPF app, a new game
+                // (or a focus that got unlocked without a Refocus) starts at the first locked one.
+                if (_focus == null || !IsLocked(_focus.Id))
+                {
+                    PublishFocus(game.Achievements.FirstOrDefault(a => a.DateEarned == null));
+                }
             }
+        }
+
+        /// <summary>
+        /// One achievement as the pages see it. <c>earnedAt</c> is null while locked; <c>set</c> is
+        /// null for the core set.
+        /// </summary>
+        public static object Card(Achievement a) => new
+        {
+            id = a.Id,
+            title = a.Title,
+            description = a.Description,
+            points = a.Points,
+            trueRatio = a.TrueRatio,
+            badge = a.BadgeUri,
+            earnedAt = a.DateEarned,
+            set = a.SetType == AchievementSetType.Core ? null : a.SetName,
+            setType = a.SetType.ToString(),
+        };
+
+        /// <summary>The focused achievement; null when the game has nothing left to unlock.</summary>
+        public Achievement? Focus => _focus;
+
+        /// <summary>Focuses a locked achievement of the current game; false when there is no such one.</summary>
+        public bool SetFocus(int id)
+        {
+            Achievement? achievement = _game?.Achievements.FirstOrDefault(a => a.Id == id && a.DateEarned == null);
+            if (achievement != null)
+            {
+                PublishFocus(achievement);
+            }
+            return achievement != null;
+        }
+
+        /// <summary>
+        /// Moves the focus after the focused achievement was unlocked, to the one the user's refocus
+        /// setting picks (AchievementTrackingService.FindNextFocus).
+        /// </summary>
+        public void Refocus(Achievement? next) => PublishFocus(next);
+
+        private bool IsLocked(int id) => _game?.Achievements.Any(a => a.Id == id && a.DateEarned == null) == true;
+
+        // A page that connects later gets the focus too, including "nothing to focus" (data: null).
+        private void PublishFocus(Achievement? achievement)
+        {
+            _focus = achievement;
+            Publish("focus", achievement == null ? null : Card(achievement), replay: true);
         }
 
         public void PublishUser(UserSummary user)
         {
             UserName = user.UserName;
-            Publish("user", new { name = user.UserName, points = user.TotalPoints, truePoints = user.TotalTruePoints, rank = user.Rank, picture = user.UserPic }, replay: true);
+            Publish("user", new { name = user.UserName, points = user.TotalPoints, truePoints = user.TotalTruePoints, rank = user.Rank, motto = user.Motto, picture = user.UserPic }, replay: true);
         }
 
         public object PublishUnlock(Achievement achievement)
         {
-            var card = new
-            {
-                title = achievement.Title,
-                description = achievement.Description,
-                points = achievement.Points,
-                badge = achievement.BadgeUri,
-                set = achievement.SetType == AchievementSetType.Core ? null : achievement.SetName,
-            };
+            object card = Card(achievement);
             Publish("unlock", card);
             return card;
         }
@@ -246,7 +318,14 @@ namespace RATracker.Overlays
             using ServiceFactory factory = new ServiceFactory(username, apiKey);
             AchievementTrackingService tracking = factory.GetTrackingService();
             tracking.PollingStatusChanged += (_, e) => _hub.Status = e.Status;
-            tracking.AchievementsUnlocked += (_, e) => e.Achievements.ForEach(a => _hub.PublishUnlock(a));
+            tracking.AchievementsUnlocked += (_, e) =>
+            {
+                e.Achievements.ForEach(a => _hub.PublishUnlock(a));
+                if (_hub.Focus is { } focus && e.Achievements.Any(a => a.Id == focus.Id))
+                {
+                    _hub.Refocus(tracking.FindNextFocus(focus, RefocusBehavior()));
+                }
+            };
             tracking.GameMastered += (_, e) => _hub.PublishMastery(e.Game.Title, e.Game.ConsoleName, e.Game.BadgeUri,
                 tracking.CurrentProgress?.TotalAchievements ?? 0, tracking.CurrentProgress?.TotalPoints ?? 0);
 
@@ -269,6 +348,11 @@ namespace RATracker.Overlays
             }
             while (await timer.WaitForNextTickAsync(cancellationToken));
         }
+
+        private static RefocusBehaviorEnum RefocusBehavior() =>
+            Enum.TryParse(SettingsService.Instance.Settings.RefocusBehavior, out RefocusBehaviorEnum behavior)
+                ? behavior
+                : RefocusBehaviorEnum.GO_TO_NEXT;
 
         private static string? NullIfEmpty(string? value) => string.IsNullOrWhiteSpace(value) ? null : value;
     }

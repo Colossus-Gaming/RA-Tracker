@@ -126,6 +126,62 @@ public class OverlayHostTests
         Assert.That(missingKey.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
     }
 
+    private static UserGameProgress GameWith(params Achievement[] achievements)
+    {
+        UserGameProgress game = new UserGameProgress { GameId = 1, GameTitle = "Test Game", ConsoleName = "SNES", ImageBoxArt = "https://media.example/box.png" };
+        game.Achievements.AddRange(achievements);
+        return game;
+    }
+
+    [Test]
+    public async Task TheGameEvent_CarriesTheAchievementListAndImages()
+    {
+        Hub.PublishGame(GameWith(new Achievement { Id = 7, Title = "First Steps", Points = 5, DateEarned = DateTime.UtcNow }, new Achievement { Id = 8, Title = "Locked" }));
+
+        using HttpResponseMessage events = await _client.GetAsync("/events", HttpCompletionOption.ResponseHeadersRead);
+        using StreamReader reader = new StreamReader(await events.Content.ReadAsStreamAsync());
+
+        Assert.That(await NextEvent(reader, "game"), Does.Contain("\"boxArt\":\"https://media.example/box.png\"")
+            .And.Contain("\"achievements\":[{\"id\":7,\"title\":\"First Steps\"")
+            .And.Contain("\"id\":8,\"title\":\"Locked\"")
+            .And.Contain("\"earnedAt\":null"), "only the locked achievement has no earnedAt");
+    }
+
+    [Test]
+    public async Task Focus_StartsOnTheFirstLockedAchievement_AndOnlyLockedOnesCanBePicked()
+    {
+        Hub.PublishGame(GameWith(
+            new Achievement { Id = 1, Title = "Done", DateEarned = DateTime.UtcNow },
+            new Achievement { Id = 2, Title = "Next up" },
+            new Achievement { Id = 3, Title = "Later" }));
+
+        using HttpResponseMessage events = await _client.GetAsync("/events", HttpCompletionOption.ResponseHeadersRead);
+        using StreamReader reader = new StreamReader(await events.Content.ReadAsStreamAsync());
+        Assert.That(await NextEvent(reader, "focus"), Does.Contain("\"id\":2"));
+
+        Assert.That((await _client.PostAsync("/focus/3", null)).StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        Assert.That(await NextEvent(reader, "focus"), Does.Contain("\"id\":3"));
+
+        Assert.That((await _client.PostAsync("/focus/1", null)).StatusCode, Is.EqualTo(HttpStatusCode.NotFound), "an unlocked achievement can't be focused");
+        Assert.That(Hub.Focus?.Id, Is.EqualTo(3));
+    }
+
+    [Test]
+    public async Task AnUnlockedFocus_MovesOn_AndAFinishedGameHasNone()
+    {
+        DateTime now = DateTime.UtcNow;
+        Hub.PublishGame(GameWith(new Achievement { Id = 2 }, new Achievement { Id = 3 }));
+        Hub.PublishGame(GameWith(new Achievement { Id = 2, DateEarned = now }, new Achievement { Id = 3 }));
+        Assert.That(Hub.Focus?.Id, Is.EqualTo(3));
+
+        Hub.PublishGame(GameWith(new Achievement { Id = 2, DateEarned = now }, new Achievement { Id = 3, DateEarned = now }));
+        Assert.That(Hub.Focus, Is.Null);
+
+        using HttpResponseMessage events = await _client.GetAsync("/events", HttpCompletionOption.ResponseHeadersRead);
+        using StreamReader reader = new StreamReader(await events.Content.ReadAsStreamAsync());
+        Assert.That(await NextEvent(reader, "focus"), Is.EqualTo("null"), "a page opened now must hide the focus");
+    }
+
     [Test]
     public async Task TheOverlayPages_AreServed()
     {
