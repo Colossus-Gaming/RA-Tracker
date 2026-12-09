@@ -6,9 +6,18 @@ function listen(handlers) {
   }
 }
 
+// A picture that fails to load (a missing badge, RetroAchievements down) leaves its place empty: Chromium
+// would draw its broken-image icon on stream, even with alt="".
+function hideIfBroken(img) {
+  img.addEventListener('error', () => img.classList.add('broken'));
+  img.addEventListener('load', () => img.classList.remove('broken'));
+}
+document.querySelectorAll('img').forEach(hideIfBroken);
+
 // textContent, never innerHTML: titles and descriptions come from RetroAchievements.
 function make(tag, className, text) {
   const el = document.createElement(tag);
+  if (tag === 'img') hideIfBroken(el); // directly, as an alert's card may wait off the page
   if (className) el.className = className;
   if (text !== undefined) el.textContent = text;
   return el;
