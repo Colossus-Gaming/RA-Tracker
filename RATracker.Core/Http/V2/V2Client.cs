@@ -23,6 +23,7 @@ public class V2Client : IDisposable
     private readonly string _baseUrl;
     private readonly bool _ownsHttpClient;
     private readonly IV2ApiLogger _logger;
+    private DateTime _waitUntil; // a 429's Retry-After: no request before then
 
     /// <summary>
     /// Creates a new V2Client with the specified API key.
@@ -306,6 +307,12 @@ public class V2Client : IDisposable
 
     private async Task<JsonApiDocument> SendRequestAsync(HttpMethod method, string url, CancellationToken cancellationToken)
     {
+        var wait = _waitUntil - DateTime.UtcNow;
+        if (wait > TimeSpan.Zero)
+        {
+            throw new V2RateLimitException($"Rate limited (429): asking again in {Math.Ceiling(wait.TotalSeconds)} s.", (int)Math.Ceiling(wait.TotalSeconds));
+        }
+
         var stopwatch = Stopwatch.StartNew();
         _logger.LogRequest(method.Method, url);
 
@@ -395,6 +402,7 @@ public class V2Client : IDisposable
                 if (int.TryParse(values.FirstOrDefault(), out var seconds))
                 {
                     retryAfter = seconds;
+                    _waitUntil = DateTime.UtcNow.AddSeconds(seconds);
                 }
             }
 

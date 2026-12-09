@@ -740,6 +740,7 @@ internal class V1ApiClient : IDisposable
     private readonly string _username;
     private readonly string _apiKey;
     private readonly string BaseUrl = RaServer.Override ?? "https://retroachievements.org";
+    private DateTime _waitUntil; // a 429's Retry-After: no request before then
 
     public V1ApiClient(string username, string apiKey)
     {
@@ -756,8 +757,17 @@ internal class V1ApiClient : IDisposable
         var sw = System.Diagnostics.Stopwatch.StartNew();
         try
         {
+            var wait = _waitUntil - DateTime.UtcNow;
+            if (wait > TimeSpan.Zero)
+            {
+                throw new HttpRequestException($"Rate limited (429): asking again in {Math.Ceiling(wait.TotalSeconds)} s.", null, HttpStatusCode.TooManyRequests);
+            }
             var response = await _httpClient.GetAsync(url, cancellationToken);
             sw.Stop();
+            if (response.StatusCode == HttpStatusCode.TooManyRequests && response.Headers.RetryAfter?.Delta is TimeSpan retryAfter)
+            {
+                _waitUntil = DateTime.UtcNow + retryAfter;
+            }
             if (!response.IsSuccessStatusCode)
             {
                 Debug.WriteLine($"[V1API] GET {logUrl} -> {(int)response.StatusCode} {response.ReasonPhrase} ({sw.ElapsedMilliseconds}ms)");
