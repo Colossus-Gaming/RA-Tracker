@@ -60,7 +60,7 @@ public class HubSettingsTests
         JsonElement replayed = Replayed(hub, "settings");
 
         Assert.That(replayed.EnumerateObject().Select(p => p.Name),
-            Is.EqualTo(new[] { "focus", "user", "gameinfo", "progress", "recent", "achievements", "media" }));
+            Is.EqualTo(new[] { "focus", "user", "gameinfo", "progress", "recent", "achievements", "media", "alerts" }));
         Assert.That(replayed.GetProperty("gameinfo").GetProperty("genre").GetBoolean(), Is.False);
         Assert.That(replayed.GetProperty("achievements").GetProperty("size").GetDouble(), Is.EqualTo(48));
         Assert.That(replayed.GetProperty("achievements").GetProperty("set").GetString(), Is.EqualTo("Bonus"), "the app's set picker");
@@ -69,6 +69,33 @@ public class HubSettingsTests
             "badge", "title", "line", "points", "description", "titleSize", "pointsSize", "descriptionSize",
             "badgeSize", "badgeRadius", "radius", "margin", "spacing", "lineHeight", "lineMargin",
         }), "the page's own names for its options");
+    }
+
+    [Test]
+    public void TheAlertsPart_HasThePagesOwnNames_AndAVideoUrlInsteadOfAPath()
+    {
+        OverlayHub hub = new();
+        AppSettings settings = new();
+        settings.AlertsOverlay.Badge = "Top";
+        settings.AlertsOverlay.Unlocks = false;
+        settings.AlertsOverlay.MasteryVideo.Path = "/nowhere/mastered.webm";
+        settings.AlertsOverlay.MasteryVideo.Enabled = true;
+        hub.PublishSettings(settings);
+
+        JsonElement alerts = Replayed(hub, "settings").GetProperty("alerts");
+
+        Assert.That(alerts.EnumerateObject().Select(p => p.Name), Is.EquivalentTo(new[]
+        {
+            "unlocks", "masteries", "left", "top", "width", "height", "padding", "radius", "badge", "badgeSize", "badgeRadius", "spacing",
+            "achievementVideo", "masteryVideo",
+        }));
+        Assert.That((alerts.GetProperty("badge").GetString(), alerts.GetProperty("unlocks").GetBoolean()), Is.EqualTo(("Top", false)));
+        JsonElement video = alerts.GetProperty("masteryVideo");
+        Assert.That(video.EnumerateObject().Select(p => p.Name), Is.EquivalentTo(new[]
+        {
+            "enabled", "x", "y", "scale", "inTime", "outTime", "inSpeed", "outSpeed", "inDirection", "outDirection", "src",
+        }), "no path");
+        Assert.That(video.GetProperty("src").ValueKind, Is.EqualTo(JsonValueKind.Null), "the file doesn't exist");
     }
 
     // A Windows id is saved on Windows; the browser's Intl wants an IANA one. macOS and Linux save IANA ids.

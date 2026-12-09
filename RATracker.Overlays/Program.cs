@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Threading.Channels;
+using Microsoft.Net.Http.Headers;
 using RATracker.Models;
 using RATracker.Overlays;
 using RATracker.WPF.Models;
@@ -16,6 +17,12 @@ namespace RATracker.Overlays
     public record Credentials(string? Username, string? ApiKey);
 
     public record LabelSettings(bool Enabled);
+
+    /// <summary>
+    /// A move in the alerts page's layout editor: the panel's place (<c>left</c>, <c>top</c>), or a video's
+    /// (<c>video</c>: "achievement" or "mastery"; <c>x</c>, <c>y</c>, <c>scale</c>). What is left out stays.
+    /// </summary>
+    public record AlertLayout(double? Left, double? Top, string? Video, double? X, double? Y, double? Scale);
 
     /// <summary>
     /// Builds the whole app. Separate from Program so tests can also start it on a real port, which a
@@ -100,7 +107,35 @@ namespace RATracker.Overlays
             {
                 "unlock" => Results.Ok(hub.PublishTestUnlock()),
                 "mastery" => Results.Ok(hub.PublishTestMastery()),
+                "subset-unlock" => Results.Ok(hub.PublishTestSubsetUnlock()),
+                "subset-mastery" => Results.Ok(hub.PublishTestSubsetMastery()),
                 _ => Results.NotFound(),
+            });
+
+            // A custom alert video: only the file the settings name for that kind, so nothing else on disk can be
+            // reached, and the page never learns its path. Ranges let <video> seek; no-cache with an ETag makes the
+            // browser ask again, so a file replaced on disk comes through.
+            app.MapGet("/video/{kind}", (string kind, HttpContext ctx, OverlayHub hub) =>
+            {
+                if (hub.AlertVideoFile(kind) is not { } file)
+                {
+                    return Results.NotFound();
+                }
+                ctx.Response.Headers.CacheControl = "no-cache";
+                return Results.File(file.FullName, OverlayHub.VideoTypes[file.Extension.ToLowerInvariant()], lastModified: file.LastWriteTimeUtc,
+                    entityTag: new EntityTagHeaderValue($"\"{OverlayHub.Version(file)}\""), enableRangeProcessing: true);
+            });
+
+            // The layout editor (alerts.html?preview&edit): saved, and sent to OBS at once. JSON only, as below, and
+            // from this app's own pages only (the Origin check above).
+            app.MapPost("/alerts/layout", (AlertLayout layout, OverlayHub hub) =>
+            {
+                if (!hub.MoveAlert(layout))
+                {
+                    return Results.BadRequest();
+                }
+                SettingsService.Instance.SaveSettings();
+                return Results.Ok();
             });
 
             // JSON only: a cross-site form post can't send it without a CORS preflight, which this app never answers.
@@ -385,8 +420,12 @@ namespace RATracker.Overlays
             }
         }
 
-        private static object MasteryCard(GameInfo game, int achievements, int points) =>
-            new { title = game.Title, console = game.ConsoleName, icon = game.BadgeUri, achievements, points };
+        /// <summary>
+        /// A mastery as the pages see it. <c>set</c> is null for the game's core set; a subset's mastery names it, and
+        /// <c>setType</c> gives it the set's colours, as an unlock's card does.
+        /// </summary>
+        private static object MasteryCard(GameInfo game, int achievements, int points, string? set = null, AchievementSetType setType = AchievementSetType.Core) =>
+            new { title = game.Title, console = game.ConsoleName, icon = game.BadgeUri, achievements, points, set, setType = setType.ToString() };
 
         /// <summary>
         /// Previews an unlock, as the WPF app's Test button does: the focused achievement, else the most
@@ -422,6 +461,44 @@ namespace RATracker.Overlays
             }
         }
 
+        /// <summary>Previews a subset unlock: the WPF app's sample Bonus achievement.</summary>
+        public object PublishTestSubsetUnlock()
+        {
+            lock (_state)
+            {
+                object card = Card(new Achievement
+                {
+                    Title = "Bonus Challenge Complete!",
+                    Description = "This is what a subset unlock looks like.",
+                    Points = 25,
+                    BadgeUri = "https://media.retroachievements.org/Badge/652178.png",
+                    SetType = AchievementSetType.Bonus,
+                    SetName = "Bonus",
+                });
+                Publish("unlock", card);
+                return card;
+            }
+        }
+
+        /// <summary>
+        /// Previews a subset mastery: the current game's first subset (Bonus, Specialty, Exclusive or Challenge), else a
+        /// sample Bonus set. The WPF app's test only renamed the core mastery, so it looked like one.
+        /// </summary>
+        public object PublishTestSubsetMastery()
+        {
+            lock (_state)
+            {
+                AchievementSetProgress? set = _game?.AchievementSets.FirstOrDefault(s => s.SetType is not (AchievementSetType.Core or AchievementSetType.Unknown));
+                object card = _game == null || set == null
+                    ? MasteryCard(_game == null ? new GameInfo { Title = "Test Game", ConsoleName = "Console" } : AchievementTrackingService.CreateGameInfoFromProgress(_game),
+                        12, 150, "Bonus", AchievementSetType.Bonus)
+                    : MasteryCard(AchievementTrackingService.CreateGameInfoFromProgress(_game), set.TotalAchievements,
+                        _game.Achievements.Where(a => a.SetId == set.SetId).Sum(a => a.Points), set.SetName, set.SetType);
+                Publish("mastery", card);
+                return card;
+            }
+        }
+
         /// <summary>Switches the stream-label files on or off; on writes everything now.</summary>
         public void EnableLabels(bool enabled)
         {
@@ -452,20 +529,110 @@ namespace RATracker.Overlays
         /// </summary>
         public void PublishSettings(AppSettings settings, string? set = null)
         {
-            JsonObject recent = JsonSerializer.SerializeToNode(settings.RecentUnlocksOverlay, Json)!.AsObject();
-            recent["timeZone"] = settings.RecentUnlocksAutoDetectTimezone ? null : IanaTimeZone(settings.RecentUnlocksTimezoneId);
-            JsonObject achievements = JsonSerializer.SerializeToNode(settings.AchievementListOverlay, Json)!.AsObject();
-            achievements["set"] = set;
-            Publish("settings", new
+            lock (_state)
             {
-                focus = settings.FocusOverlay,
-                user = settings.UserInfoOverlay,
-                gameinfo = settings.GameInfoOverlay,
-                progress = settings.GameProgressOverlay,
-                recent,
-                achievements,
-                media = settings.RelatedMediaOverlay,
-            }, replay: true);
+                _settings = settings;
+                _listSet = set;
+                JsonObject recent = JsonSerializer.SerializeToNode(settings.RecentUnlocksOverlay, Json)!.AsObject();
+                recent["timeZone"] = settings.RecentUnlocksAutoDetectTimezone ? null : IanaTimeZone(settings.RecentUnlocksTimezoneId);
+                JsonObject achievements = JsonSerializer.SerializeToNode(settings.AchievementListOverlay, Json)!.AsObject();
+                achievements["set"] = set;
+                // A video's path stays here: the page gets the host's URL for it, which changes with the file.
+                JsonObject alerts = JsonSerializer.SerializeToNode(settings.AlertsOverlay, Json)!.AsObject();
+                foreach (string kind in VideoKinds)
+                {
+                    alerts[kind + "Video"]!["src"] = VideoFile(Video(settings, kind)) is { } file ? $"/video/{kind}?v={Version(file)}" : null;
+                }
+                Publish("settings", new
+                {
+                    focus = settings.FocusOverlay,
+                    user = settings.UserInfoOverlay,
+                    gameinfo = settings.GameInfoOverlay,
+                    progress = settings.GameProgressOverlay,
+                    recent,
+                    achievements,
+                    media = settings.RelatedMediaOverlay,
+                    alerts,
+                }, replay: true);
+            }
+        }
+
+        // ---- Alert videos and the alerts layout editor --------------------------------------------------------
+
+        private static readonly string[] VideoKinds = { "achievement", "mastery" };
+
+        /// <summary>The video files the host serves, and their types. Alpha needs VP8 or VP9 WebM.</summary>
+        public static readonly IReadOnlyDictionary<string, string> VideoTypes = new Dictionary<string, string>
+        {
+            [".webm"] = "video/webm",
+            [".mp4"] = "video/mp4",
+        };
+
+        // The settings last published, which the videos and the layout editor go by, and the Achievement List's set.
+        private AppSettings _settings = new();
+        private string? _listSet;
+
+        /// <summary>
+        /// The file /video/{kind} serves: the settings' video for "achievement" or "mastery", if it is switched on and is a
+        /// .webm or .mp4 file that exists; else null.
+        /// </summary>
+        public FileInfo? AlertVideoFile(string kind)
+        {
+            lock (_state)
+            {
+                return VideoFile(Video(_settings, kind));
+            }
+        }
+
+        /// <summary>Changes as the file does: what a page's video URL and the ETag carry.</summary>
+        public static string Version(FileInfo file) => $"{file.LastWriteTimeUtc.Ticks:x}-{file.Length:x}";
+
+        private static AlertVideoSettings? Video(AppSettings settings, string kind) => kind switch
+        {
+            "achievement" => settings.AlertsOverlay.AchievementVideo,
+            "mastery" => settings.AlertsOverlay.MasteryVideo,
+            _ => null,
+        };
+
+        private static FileInfo? VideoFile(AlertVideoSettings? video)
+        {
+            if (video is not { Enabled: true, Path: { Length: > 0 } path } || !Path.IsPathFullyQualified(path)
+                || !VideoTypes.ContainsKey(Path.GetExtension(path).ToLowerInvariant()))
+            {
+                return null;
+            }
+            FileInfo file = new(path);
+            return file.Exists ? file : null;
+        }
+
+        /// <summary>
+        /// A move from the alerts layout editor: the panel's place, or a video's place and scale (kept within 0.05 and
+        /// 10). It changes the settings last published and publishes them again. False, changing nothing, for a video
+        /// other than "achievement" or "mastery", or a number that isn't one.
+        /// </summary>
+        public bool MoveAlert(AlertLayout layout)
+        {
+            if (new[] { layout.Left, layout.Top, layout.X, layout.Y, layout.Scale }.Any(n => n is { } v && !(Math.Abs(v) <= 100_000)))
+            {
+                return false;
+            }
+            lock (_state)
+            {
+                AlertVideoSettings? video = layout.Video == null ? null : Video(_settings, layout.Video);
+                if ((layout.Video != null || layout.X != null || layout.Y != null || layout.Scale != null) && video == null)
+                {
+                    return false;
+                }
+                AlertsOverlaySettings alerts = _settings.AlertsOverlay;
+                (alerts.Left, alerts.Top) = (layout.Left ?? alerts.Left, layout.Top ?? alerts.Top);
+                if (video != null)
+                {
+                    (video.X, video.Y) = (layout.X ?? video.X, layout.Y ?? video.Y);
+                    video.Scale = layout.Scale is { } scale ? Math.Clamp(Math.Round(scale, 2), 0.05, 10) : video.Scale;
+                }
+                PublishSettings(_settings, _listSet);
+                return true;
+            }
         }
 
         /// <summary>
