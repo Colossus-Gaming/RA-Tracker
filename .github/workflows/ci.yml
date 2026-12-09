@@ -39,8 +39,9 @@ jobs:
       # The Integration category drives the real app through UI Automation against the live
       # RetroAchievements API using the developer's saved credentials. There is no settings.json or
       # API key on a runner, so those are excluded here and are expected to be run locally.
-      # Runs both test projects: the WPF tests and the cross-platform ones (also run on macOS and
-      # Linux below). LogFilePrefix, not LogFileName, so the two projects' results don't overwrite.
+      # Runs every test project in the solution: the WPF tests, the cross-platform ones and the
+      # desktop app's (both also run on macOS and Linux below). LogFilePrefix, not LogFileName, so
+      # the projects' results don't overwrite each other.
       # RATRACKER_EXPECT_BROWSER makes the page tests fail rather than skip if Chromium is missing.
       - name: Unit tests
         env:
@@ -59,12 +60,15 @@ jobs:
           path: '**/TestResults/*.trx'
           if-no-files-found: ignore
 
+      # The overlay pages in Chromium, and the desktop app's window rendered headless.
       - name: Upload page screenshots
         if: always()
         uses: actions/upload-artifact@v7
         with:
           name: page-screenshots-Windows
-          path: RATracker.CrossPlatform.Tests/bin/Release/net8.0/playwright/
+          path: |
+            RATracker.CrossPlatform.Tests/bin/Release/net8.0/playwright/
+            RATracker.App.Tests/bin/Release/net8.0/screenshots/
           if-no-files-found: ignore
 
       # A Release build must not contain the developer tooling (see the DEV_TOOLS block in the
@@ -85,9 +89,10 @@ jobs:
           Write-Host "OK - no developer tooling in the Release binary."
 
   cross-platform:
-    # RATracker.Core and the OBS Browser Source host (RATracker.Overlays) are plain net8.0. This runs
-    # their tests on macOS and Linux, proves the host publishes and starts there, and hands testers a
-    # build. tar keeps the executable bit, which a plain artifact upload drops.
+    # RATracker.Core, the OBS Browser Source host (RATracker.Overlays) and the desktop app
+    # (RATracker.App, Avalonia) are plain net8.0. This runs their tests on macOS and Linux, proves the
+    # host publishes and starts there, and hands testers a build. tar keeps the executable bit, which
+    # a plain artifact upload drops.
     strategy:
       fail-fast: false
       matrix:
@@ -116,7 +121,9 @@ jobs:
         run: sudo apt-get update -q && sudo apt-get install -yq gnome-keyring libsecret-tools dbus-x11
 
       - name: Build the tests
-        run: dotnet build RATracker.CrossPlatform.Tests/RATracker.CrossPlatform.Tests.csproj -c Release
+        run: |
+          dotnet build RATracker.CrossPlatform.Tests/RATracker.CrossPlatform.Tests.csproj -c Release
+          dotnet build RATracker.App.Tests/RATracker.App.Tests.csproj -c Release
 
       # --with-deps adds the system libraries headless Chromium needs on Linux.
       - name: Install Chromium for the page tests
@@ -137,6 +144,19 @@ jobs:
             eval "$tests"
           fi
 
+      # The desktop app's window, headless (no display needed), against the fake RetroAchievements.
+      # Start saves the key, so it runs in the same keyring session; it runs even when the tests above
+      # fail.
+      - name: Desktop app tests
+        if: ${{ !cancelled() }}
+        run: |
+          tests='dotnet test RATracker.App.Tests/RATracker.App.Tests.csproj -c Release --no-build --logger "trx;LogFilePrefix=test-results"'
+          if [ "$RUNNER_OS" = Linux ]; then
+            dbus-run-session -- sh -c "printf ci | gnome-keyring-daemon --unlock --components=secrets > /dev/null && $tests"
+          else
+            eval "$tests"
+          fi
+
       - name: Upload test results
         if: always()
         uses: actions/upload-artifact@v7
@@ -150,7 +170,9 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: page-screenshots-${{ runner.os }}
-          path: RATracker.CrossPlatform.Tests/bin/Release/net8.0/playwright/
+          path: |
+            RATracker.CrossPlatform.Tests/bin/Release/net8.0/playwright/
+            RATracker.App.Tests/bin/Release/net8.0/screenshots/
           if-no-files-found: ignore
 
       - name: Publish
