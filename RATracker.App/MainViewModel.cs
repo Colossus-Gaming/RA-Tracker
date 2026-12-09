@@ -22,12 +22,13 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
     private static readonly (string Name, string Path, string Size)[] OverlayPages =
     {
         ("Alerts", "/alerts.html", "800 × 200"),
-        ("Game Progress", "/progress.html", "600 × 120"),
+        ("Game Progress", "/progress.html", "600 × 280"),
         ("Focus", "/focus.html", "1400 × 350"),
         ("Achievement List", "/achievements.html", "640 × 488"),
         ("Recent Unlocks", "/recent.html", "450 × 500"),
         ("User Info", "/user.html", "400 × 200"),
         ("Related Media", "/media.html", "640 × 480"),
+        ("Game Info", "/gameinfo.html", "500 × 320"),
     };
 
     private readonly OverlayHub _hub;
@@ -41,6 +42,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
     private int _focusIndex = -1;
     private Achievement? _selectedAchievement;
     private List<Achievement> _locked = new();
+    private string? _listSet; // the set the Achievement List was last told to show
 
     /// <param name="hub">The overlay host's hub.</param>
     /// <param name="tracker">The overlay host's tracker, stopped until Start.</param>
@@ -55,6 +57,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         Username = EnvironmentCredentials.GetUsername() ?? _settings.Settings.Username;
         ApiKey = EnvironmentCredentials.GetApiKey() ?? _settings.GetApiKey();
         Pages = OverlayPages.Select(p => new OverlayPage(p.Name, address.TrimEnd('/') + p.Path, p.Size)).ToList();
+        OverlaySettings = OverlaySettingsPage.All(_settings.Settings, name => Pages.Single(p => p.Name == name), OnOverlaySettingChanged);
 
         hub.Changed += OnHubChanged;
         SyncStatus();
@@ -128,7 +131,26 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
 
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(StartCommand), nameof(StopCommand))]
+    [NotifyPropertyChangedFor(nameof(CanEditUsername), nameof(CanEditApiKey))]
     private bool _isPolling;
+
+    // Environment credentials win and are never saved, so their boxes can't be edited.
+    public bool UsernameFromEnvironment { get; } = EnvironmentCredentials.GetUsername() != null;
+
+    public bool ApiKeyFromEnvironment { get; } = EnvironmentCredentials.GetApiKey() != null;
+
+    public bool CanEditUsername => !IsPolling && !UsernameFromEnvironment;
+
+    public bool CanEditApiKey => !IsPolling && !ApiKeyFromEnvironment;
+
+    /// <summary>Says where the credentials come from when an environment variable sets them; else null.</summary>
+    public string? CredentialsNote => (UsernameFromEnvironment, ApiKeyFromEnvironment) switch
+    {
+        (true, true) => $"From the {EnvironmentCredentials.UsernameVariable} and {EnvironmentCredentials.ApiKeyVariable} environment variables.",
+        (true, false) => $"The username is from the {EnvironmentCredentials.UsernameVariable} environment variable.",
+        (false, true) => $"The key is from the {EnvironmentCredentials.ApiKeyVariable} environment variable.",
+        _ => null,
+    };
 
     /// <summary>The tracker's status; red (<see cref="StatusFailed"/>) when the last poll failed.</summary>
     [ObservableProperty]
@@ -333,7 +355,16 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
             OnPropertyChanged(property);
         }
         SelectRow(_hub.Focus);
+
+        // The Achievement List follows the set on show, as the WPF overlay followed the dashboard's.
+        if (ListSet != _listSet)
+        {
+            PublishSettings();
+        }
     }
+
+    /// <summary>What the Achievement List is told to show: a subset's name, or null for the core set.</summary>
+    private string? ListSet => SelectedSet is { IsCore: false } set ? set.Name : null;
 
     // Remembered per game, as the WPF app does (SaveSelectedSetToSettings, TryRestoreSavedSetSelection).
     private void SaveSet()
@@ -444,6 +475,23 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
     // ---- OBS: page URLs, stream labels, test alerts -----------------------------------------------------------
 
     public IReadOnlyList<OverlayPage> Pages { get; }
+
+    // ---- Overlay Settings ---------------------------------------------------------------------------------------
+
+    /// <summary>A page of settings for each overlay but the alerts. Changes are saved and reach OBS at once.</summary>
+    public IReadOnlyList<OverlaySettingsPage> OverlaySettings { get; }
+
+    private void OnOverlaySettingChanged()
+    {
+        _settings.ScheduleSave();
+        PublishSettings();
+    }
+
+    private void PublishSettings()
+    {
+        _listSet = ListSet;
+        _hub.PublishSettings(_settings.Settings, _listSet);
+    }
 
     /// <summary>Stream-label text files for OBS Text sources, which the hub writes.</summary>
     public bool LabelsEnabled

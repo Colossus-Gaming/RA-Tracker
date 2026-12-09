@@ -2,6 +2,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:app="using:RATracker.App"
         xmlns:models="using:RATracker.Models"
+        xmlns:sys="using:System"
         x:Class="RATracker.App.MainWindow"
         x:DataType="app:MainViewModel"
         Title="RA Tracker"
@@ -56,11 +57,11 @@
                     <StackPanel Orientation="Horizontal" Spacing="8">
                         <StackPanel>
                             <TextBlock Classes="muted" Text="Username"/>
-                            <TextBox Name="UsernameBox" Width="170" Text="{Binding Username}" IsEnabled="{Binding !IsPolling}"/>
+                            <TextBox Name="UsernameBox" Width="170" Text="{Binding Username}" IsEnabled="{Binding CanEditUsername}"/>
                         </StackPanel>
                         <StackPanel>
                             <TextBlock Classes="muted" Text="Web API Key"/>
-                            <TextBox Name="ApiKeyBox" Width="230" PasswordChar="•" Text="{Binding ApiKey}" IsEnabled="{Binding !IsPolling}"
+                            <TextBox Name="ApiKeyBox" Width="230" PasswordChar="•" Text="{Binding ApiKey}" IsEnabled="{Binding CanEditApiKey}"
                                      ToolTip.Tip="retroachievements.org: Settings → Keys → Web API Key"/>
                         </StackPanel>
                         <Button Name="StartButton" Content="▶ Start" Classes="accent" MinWidth="90" VerticalAlignment="Bottom"
@@ -68,6 +69,8 @@
                         <Button Name="StopButton" Content="■ Stop" MinWidth="90" VerticalAlignment="Bottom"
                                 Command="{Binding StopCommand}" IsVisible="{Binding IsPolling}"/>
                     </StackPanel>
+                    <TextBlock Name="CredentialsNote" Text="{Binding CredentialsNote}" Classes="muted"
+                               IsVisible="{Binding CredentialsNote, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
                     <TextBlock Name="StatusText" Text="{Binding Status}" Classes.failed="{Binding StatusFailed}"
                                FontSize="12" TextWrapping="Wrap" MaxWidth="700" HorizontalAlignment="Left"/>
                 </StackPanel>
@@ -93,7 +96,9 @@
             </Grid>
         </Border>
 
-        <Grid ColumnDefinitions="*,*" Margin="6">
+        <TabControl Name="MainTabs" Margin="6,0,6,6">
+        <TabItem Name="DashboardTab" Header="Dashboard">
+        <Grid ColumnDefinitions="*,*">
             <ScrollViewer>
                 <StackPanel>
                     <!-- Current game -->
@@ -167,12 +172,15 @@
                             <ItemsControl Name="PageList" ItemsSource="{Binding Pages}">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate x:DataType="app:OverlayPage">
-                                        <Grid ColumnDefinitions="130,*,90,Auto" Margin="0,2">
-                                            <TextBlock Text="{Binding Name}" VerticalAlignment="Center"/>
-                                            <SelectableTextBlock Grid.Column="1" Text="{Binding Url}" Foreground="#4EC9B0" VerticalAlignment="Center"
+                                        <!-- The URL on a line of its own, so the longest fits the narrowest window. -->
+                                        <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" Margin="0,3">
+                                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                                <TextBlock Text="{Binding Name}" FontWeight="SemiBold"/>
+                                                <TextBlock Text="{Binding Size}" Classes="muted" VerticalAlignment="Center"/>
+                                            </StackPanel>
+                                            <SelectableTextBlock Grid.Row="1" Name="PageUrl" Text="{Binding Url}" Foreground="#4EC9B0"
                                                                  TextTrimming="CharacterEllipsis"/>
-                                            <TextBlock Grid.Column="2" Text="{Binding Size}" Classes="muted" VerticalAlignment="Center"/>
-                                            <Button Grid.Column="3" Content="Copy" Padding="10,3" Click="OnCopy"/>
+                                            <Button Grid.Column="1" Grid.RowSpan="2" Content="Copy" Padding="10,3" VerticalAlignment="Center" Click="OnCopy"/>
                                         </Grid>
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>
@@ -221,5 +229,82 @@
                 </DockPanel>
             </Border>
         </Grid>
+        </TabItem>
+
+        <!-- Overlay Settings: a page for each overlay. Every change is saved and reaches OBS at once. -->
+        <TabItem Name="SettingsTab" Header="Overlay Settings">
+            <TabControl Name="OverlaySettingsTabs" ItemsSource="{Binding OverlaySettings}" TabStripPlacement="Left" Margin="0,6,0,0">
+                <TabControl.ItemTemplate>
+                    <DataTemplate x:DataType="app:OverlaySettingsPage">
+                        <TextBlock Text="{Binding Page.Name}"/>
+                    </DataTemplate>
+                </TabControl.ItemTemplate>
+                <TabControl.ContentTemplate>
+                    <DataTemplate x:DataType="app:OverlaySettingsPage">
+                        <ScrollViewer>
+                            <StackPanel Spacing="10" Margin="12,0,12,12" MaxWidth="760" HorizontalAlignment="Left">
+                                <Border Classes="card" Margin="0">
+                                    <StackPanel Spacing="8">
+                                        <TextBlock Classes="header" Margin="0" Text="{Binding Page.Name}"/>
+                                        <SelectableTextBlock Name="SettingsUrl" Text="{Binding Page.Url}" Foreground="#4EC9B0"/>
+                                        <TextBlock Classes="muted" Text="{Binding Page.Size, StringFormat='Suggested OBS Browser source size: {0}'}"/>
+                                        <StackPanel Orientation="Horizontal" Spacing="8">
+                                            <Button Name="CopyUrlButton" Content="Copy URL" Click="OnCopy"/>
+                                            <Button Name="PreviewButton" Content="Open preview" Click="OnPreview"
+                                                    ToolTip.Tip="The page with sample data, in your browser. Your settings apply to it as you change them."/>
+                                            <Button Name="ResetButton" Content="Reset" Command="{Binding ResetCommand}"/>
+                                        </StackPanel>
+                                        <TextBlock Classes="muted" Text="{Binding Note}" TextWrapping="Wrap"
+                                                   IsVisible="{Binding Note, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
+                                    </StackPanel>
+                                </Border>
+
+                                <ItemsControl Name="Toggles" ItemsSource="{Binding Toggles}">
+                                    <ItemsControl.ItemsPanel>
+                                        <ItemsPanelTemplate>
+                                            <WrapPanel/>
+                                        </ItemsPanelTemplate>
+                                    </ItemsControl.ItemsPanel>
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate x:DataType="app:ToggleOption">
+                                            <CheckBox Content="{Binding Label}" IsChecked="{Binding Value}" Margin="0,0,16,0"/>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+
+                                <ItemsControl Name="Sliders" ItemsSource="{Binding Sliders}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate x:DataType="app:SliderOption">
+                                            <Grid ColumnDefinitions="150,*,60">
+                                                <TextBlock Text="{Binding Label}" VerticalAlignment="Center"/>
+                                                <Slider Grid.Column="1" Minimum="{Binding Minimum}" Maximum="{Binding Maximum}" Value="{Binding Value}"
+                                                        TickFrequency="1" IsSnapToTickEnabled="True" SmallChange="1" LargeChange="5"/>
+                                                <TextBlock Grid.Column="2" Text="{Binding Value, StringFormat='{}{0:F0} px'}" Classes="muted"
+                                                           VerticalAlignment="Center" HorizontalAlignment="Right"/>
+                                            </Grid>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+
+                                <StackPanel Spacing="6" IsVisible="{Binding TimeZone, Converter={x:Static ObjectConverters.IsNotNull}}">
+                                    <TextBlock Text="Time zone of the dates (an unlock shows its date once it is a week old)" FontWeight="SemiBold"/>
+                                    <CheckBox Name="AutomaticTimeZone" Content="Automatic: the time zone of the computer OBS runs on"
+                                              IsChecked="{Binding TimeZone.Automatic}"/>
+                                    <ComboBox Name="TimeZonePicker" Width="420" ItemsSource="{Binding TimeZone.Zones}" SelectedItem="{Binding TimeZone.Zone}"
+                                              IsEnabled="{Binding !TimeZone.Automatic}">
+                                        <ComboBox.ItemTemplate>
+                                            <DataTemplate x:DataType="sys:TimeZoneInfo">
+                                                <TextBlock Text="{Binding DisplayName}"/>
+                                            </DataTemplate>
+                                        </ComboBox.ItemTemplate>
+                                    </ComboBox>
+                                </StackPanel>
+                            </StackPanel>
+                        </ScrollViewer>
+                    </DataTemplate>
+                </TabControl.ContentTemplate>
+            </TabControl>
+        </TabItem>
+        </TabControl>
     </DockPanel>
 </Window>

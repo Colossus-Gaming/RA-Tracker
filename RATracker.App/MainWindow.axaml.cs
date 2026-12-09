@@ -10,11 +10,27 @@ public partial class MainWindow : Window
 {
     public MainWindow() => InitializeComponent();
 
+    // From the dashboard's page list, or an Overlay Settings page.
     private async void OnCopy(object? sender, RoutedEventArgs e)
     {
-        if (sender is Control { DataContext: OverlayPage page } && Clipboard is { } clipboard)
+        OverlayPage? page = (sender as Control)?.DataContext switch
+        {
+            OverlayPage p => p,
+            OverlaySettingsPage settings => settings.Page,
+            _ => null,
+        };
+        if (page != null && Clipboard is { } clipboard)
         {
             await clipboard.SetTextAsync(page.Url);
+        }
+    }
+
+    // The page with sample data, in the default browser.
+    private async void OnPreview(object? sender, RoutedEventArgs e)
+    {
+        if (sender is Control { DataContext: OverlaySettingsPage page })
+        {
+            await Launcher.LaunchUriAsync(new Uri(page.PreviewUrl));
         }
     }
 

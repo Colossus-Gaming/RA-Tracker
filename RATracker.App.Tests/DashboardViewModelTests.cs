@@ -1,5 +1,7 @@
 using System.Net;
 using System.Net.Sockets;
+using System.Text.Json;
+using System.Threading.Channels;
 using Avalonia.Headless.NUnit;
 using RATracker.App;
 using RATracker.Models;
@@ -29,6 +31,7 @@ public class DashboardViewModelTests
     {
         (Settings.Username, Settings.EncryptedApiKey, Settings.EnableStreamLabels) = ("", "", false);
         (Settings.LastPlayedGameId, Settings.LastSelectedSetId, Settings.LastSelectedSetName) = (0, 0, "");
+        ResetOverlaySettings();
         _hub = new OverlayHub();
         _dashboard = NewDashboard();
     }
@@ -39,6 +42,19 @@ public class DashboardViewModelTests
         Environment.SetEnvironmentVariable("RA_USERNAME", null);
         Environment.SetEnvironmentVariable("RA_API_KEY", null);
         await _dashboard.DisposeAsync();
+        ResetOverlaySettings();
+    }
+
+    private static void ResetOverlaySettings()
+    {
+        Settings.FocusOverlay = new();
+        Settings.UserInfoOverlay = new();
+        Settings.GameInfoOverlay = new();
+        Settings.GameProgressOverlay = new();
+        Settings.RecentUnlocksOverlay = new();
+        Settings.AchievementListOverlay = new();
+        Settings.RelatedMediaOverlay = new();
+        (Settings.RecentUnlocksAutoDetectTimezone, Settings.RecentUnlocksTimezoneId) = (true, "");
     }
 
     private MainViewModel NewDashboard() => new(_hub, new Tracker(_hub), "http://localhost:4747");
@@ -263,6 +279,8 @@ public class DashboardViewModelTests
         Assert.That(_dashboard.Focus, Is.EqualTo(game.Achievements[4]));
         Assert.That(_dashboard.SelectedAchievement, Is.EqualTo(game.Achievements[4]));
         Assert.That(published, Is.EqualTo(new[] { "focus" }), "only the hub's own");
+        Assert.That(PublishedSettings().GetProperty("achievements").GetProperty("set").GetString(), Is.EqualTo("Bonus Stars"),
+            "the Achievement List follows the picker");
     }
 
     // ---- The achievement list ---------------------------------------------------------------------------------
@@ -408,8 +426,157 @@ public class DashboardViewModelTests
         Assert.That(_dashboard.Pages.Select(p => p.Url), Has.Member("http://localhost:4747/focus.html"));
         Assert.That(_dashboard.Pages.Select(p => p.Name), Is.EqualTo(new[]
         {
-            "Alerts", "Game Progress", "Focus", "Achievement List", "Recent Unlocks", "User Info", "Related Media",
+            "Alerts", "Game Progress", "Focus", "Achievement List", "Recent Unlocks", "User Info", "Related Media", "Game Info",
         }));
+    }
+
+    [AvaloniaTest]
+    public void EnvironmentCredentials_LockTheirBoxes_WithANote()
+    {
+        Assert.That((_dashboard.CanEditUsername, _dashboard.CanEditApiKey, _dashboard.CredentialsNote), Is.EqualTo((true, true, (string?)null)));
+        _dashboard.Username = "Someone";
+        _dashboard.ApiKey = "a-key";
+        _dashboard.StartCommand.Execute(null);
+        Assert.That((_dashboard.CanEditUsername, _dashboard.CanEditApiKey), Is.EqualTo((false, false)), "not while tracking");
+
+        Environment.SetEnvironmentVariable("RA_API_KEY", "env-key");
+        MainViewModel keyOnly = NewDashboard();
+        Assert.That((keyOnly.CanEditUsername, keyOnly.CanEditApiKey), Is.EqualTo((true, false)));
+        Assert.That(keyOnly.CredentialsNote, Does.Contain("RA_API_KEY").And.Not.Contain("RA_USERNAME"));
+
+        Environment.SetEnvironmentVariable("RA_USERNAME", "FromEnvironment");
+        MainViewModel both = NewDashboard();
+        Assert.That((both.CanEditUsername, both.CanEditApiKey), Is.EqualTo((false, false)));
+        Assert.That(both.CredentialsNote, Does.Contain("RA_USERNAME").And.Contain("RA_API_KEY"));
+    }
+
+    // ---- Overlay Settings -------------------------------------------------------------------------------------
+
+    [AvaloniaTest]
+    public void OverlaySettings_HaveAPageForEachOverlay_ButTheAlerts_WithItsUrlAndSize()
+    {
+        Assert.That(_dashboard.OverlaySettings.Select(p => p.Page.Name), Is.EqualTo(new[]
+        {
+            "Focus", "User Info", "Game Info", "Game Progress", "Recent Unlocks", "Achievement List", "Related Media",
+        }));
+        OverlaySettingsPage gameInfo = _dashboard.OverlaySettings[2];
+        Assert.That((gameInfo.Page.Url, gameInfo.Page.Size), Is.EqualTo(("http://localhost:4747/gameinfo.html", "500 × 320")));
+        Assert.That(gameInfo.PreviewUrl, Is.EqualTo("http://localhost:4747/gameinfo.html?preview"));
+        Assert.That(gameInfo.Toggles.Select(t => t.Label), Is.EqualTo(new[] { "Badge", "Title", "Console", "Developer", "Publisher", "Genre", "Released" }));
+        Assert.That(_dashboard.OverlaySettings[4].TimeZone, Is.Not.Null, "Recent Unlocks has the time zone");
+    }
+
+    // The WPF app's ranges; every default within them (WPF's Focus reset went past them).
+    [AvaloniaTest]
+    public void EverySlider_StartsAtItsDefault_WithinTheWpfRange()
+    {
+        Assert.That(SliderRanges("Focus"), Is.EqualTo(new[]
+        {
+            ("Badge size", 50.0, 200.0, 140.0), ("Badge corner", 0, 50, 5), ("Container corner", 0, 30, 8), ("Container margin", 0, 20, 5),
+            ("Content spacing", 0, 40, 15), ("Title font", 12, 48, 26), ("Points font", 16, 60, 36), ("Description font", 10, 32, 16),
+            ("Line height", 1, 10, 4), ("Line margin", 0, 20, 8),
+        }));
+        Assert.That(SliderRanges("User Info"), Is.EqualTo(new[] { ("Label font", 10.0, 36.0, 18.0), ("Value font", 12, 48, 24) }));
+        Assert.That(SliderRanges("Game Info"), Is.EqualTo(new[]
+        {
+            ("Badge size", 48.0, 192.0, 96.0), ("Label font", 10, 30, 16), ("Value font", 10, 36, 18), ("Title font", 14, 40, 22),
+        }));
+        Assert.That(SliderRanges("Game Progress"), Is.EqualTo(new[] { ("Label font", 10.0, 36.0, 18.0), ("Value font", 12, 48, 24) }));
+        Assert.That(SliderRanges("Recent Unlocks"), Is.EqualTo(new[]
+        {
+            ("Badge size", 32.0, 128.0, 64.0), ("Item spacing", 2, 30, 10), ("Title font", 10, 30, 16), ("Date font", 8, 24, 12), ("Points font", 10, 32, 18),
+        }));
+        Assert.That(SliderRanges("Achievement List"), Is.EqualTo(new[] { ("Badge size", 32.0, 128.0, 64.0), ("Badge spacing", 0, 20, 4) }));
+        Assert.That(SliderRanges("Related Media"), Is.EqualTo(new[] { ("Container corner", 0.0, 30.0, 8.0), ("Image corner", 0, 30, 5) }));
+        Assert.That(_dashboard.OverlaySettings.SelectMany(p => p.Toggles).Where(t => t.Value == false), Is.Empty, "everything shown");
+    }
+
+    [AvaloniaTest]
+    public void ChangingASetting_ChangesTheSavedSettings_AndPublishesThem()
+    {
+        List<string> published = new();
+        _hub.Changed += (_, type) => published.Add(type);
+
+        Slider("User Info", "Label font").Value = 30;
+        Toggle("Game Progress", "True Points").Value = false;
+
+        Assert.That((Settings.UserInfoOverlay.LabelSize, Settings.GameProgressOverlay.TruePoints), Is.EqualTo((30.0, false)));
+        Assert.That(published, Is.EqualTo(new[] { "settings", "settings" }));
+        JsonElement settings = PublishedSettings();
+        Assert.That(settings.GetProperty("user").GetProperty("labelSize").GetDouble(), Is.EqualTo(30));
+        Assert.That(settings.GetProperty("progress").GetProperty("truePoints").GetBoolean(), Is.False);
+    }
+
+    [AvaloniaTest]
+    public void Reset_RestoresThePagesDefaults_Only()
+    {
+        Slider("Focus", "Title font").Value = 48;
+        Slider("Focus", "Badge corner").Value = 50;
+        Toggle("Focus", "Line").Value = false;
+        Slider("User Info", "Value font").Value = 40;
+        List<string> changed = new();
+        Slider("Focus", "Title font").PropertyChanged += (_, e) => changed.Add(e.PropertyName!);
+
+        _dashboard.OverlaySettings[0].ResetCommand.Execute(null);
+
+        Assert.That(JsonSerializer.Serialize(Settings.FocusOverlay), Is.EqualTo(JsonSerializer.Serialize(new FocusOverlaySettings())));
+        Assert.That((Settings.FocusTitleFontSize, Settings.FocusBadgeCornerRadius, Settings.FocusShowLine), Is.EqualTo((26.0, 5.0, true)), "not doubled");
+        Assert.That(Slider("Focus", "Title font").Value, Is.EqualTo(26));
+        Assert.That(changed, Does.Contain("Value"), "the slider moves back");
+        Assert.That(Settings.UserInfoOverlay.ValueSize, Is.EqualTo(40), "another page's settings stay");
+        Assert.That(PublishedSettings().GetProperty("focus").GetProperty("titleSize").GetDouble(), Is.EqualTo(26));
+    }
+
+    [AvaloniaTest]
+    public void Reset_OnRecentUnlocks_GoesBackToTheAutomaticTimeZone()
+    {
+        OverlaySettingsPage recent = _dashboard.OverlaySettings[4];
+        recent.TimeZone!.Automatic = false;
+        Assert.That(Settings.RecentUnlocksTimezoneId, Is.EqualTo(TimeZoneInfo.Local.Id), "a zone to start from");
+        recent.TimeZone.Zone = recent.TimeZone.Zones.First(z => z.Id != TimeZoneInfo.Local.Id);
+        Assert.That(PublishedSettings().GetProperty("recent").GetProperty("timeZone").GetString(),
+            Is.EqualTo(OverlayHub.IanaTimeZone(recent.TimeZone.Zone!.Id)));
+
+        recent.ResetCommand.Execute(null);
+
+        Assert.That((Settings.RecentUnlocksAutoDetectTimezone, Settings.RecentUnlocksTimezoneId), Is.EqualTo((true, "")));
+        Assert.That((recent.TimeZone.Automatic, recent.TimeZone.Zone), Is.EqualTo((true, (TimeZoneInfo?)null)));
+        Assert.That(PublishedSettings().GetProperty("recent").GetProperty("timeZone").ValueKind, Is.EqualTo(JsonValueKind.Null));
+    }
+
+    [AvaloniaTest]
+    public async Task OverlaySettings_SurviveARestartOfTheViewModel()
+    {
+        Slider("Achievement List", "Badge size").Value = 100;
+        Toggle("Game Info", "Genre").Value = false;
+        Slider("Focus", "Points font").Value = 60;
+
+        await _dashboard.DisposeAsync(); // the app closes
+
+        string saved = File.ReadAllText(Path.Combine(SettingsService.DataDirectory, "settings.json"));
+        JsonElement file = JsonDocument.Parse(saved).RootElement;
+        Assert.That(file.GetProperty("achievementListOverlay").GetProperty("size").GetDouble(), Is.EqualTo(100));
+        Assert.That(file.GetProperty("gameInfoOverlay").GetProperty("genre").GetBoolean(), Is.False);
+        Assert.That(file.GetProperty("focusPointsFontSize").GetDouble(), Is.EqualTo(60));
+
+        _hub = new OverlayHub();
+        _dashboard = NewDashboard();
+        Assert.That(Slider("Achievement List", "Badge size").Value, Is.EqualTo(100));
+        Assert.That(Toggle("Game Info", "Genre").Value, Is.False);
+        Assert.That(PublishedSettings().GetProperty("focus").GetProperty("pointsSize").GetDouble(), Is.EqualTo(60), "the pages get them at start");
+    }
+
+    [AvaloniaTest]
+    public void TheAchievementList_IsToldTheSetOnShow()
+    {
+        Publish(Game(1, ("Core", AchievementSetType.Core, 3, 0), ("Bonus Stars", AchievementSetType.Bonus, 2, 0)));
+        Assert.That(PublishedSettings().GetProperty("achievements").GetProperty("set").ValueKind, Is.EqualTo(JsonValueKind.Null), "the core set");
+
+        _dashboard.SelectedSet = _dashboard.Sets[1];
+        Assert.That(PublishedSettings().GetProperty("achievements").GetProperty("set").GetString(), Is.EqualTo("Bonus Stars"));
+
+        _dashboard.SelectedSet = _dashboard.Sets[0];
+        Assert.That(PublishedSettings().GetProperty("achievements").GetProperty("set").ValueKind, Is.EqualTo(JsonValueKind.Null));
     }
 
     [AvaloniaTest]
@@ -438,18 +605,49 @@ public class DashboardViewModelTests
 
     // ---- Helpers ---------------------------------------------------------------------------------------------
 
-    // What the hub publishes from now on (its event types).
+    // What the hub publishes from now on (its event types), but the status and the overlay settings.
     private List<string> Record()
     {
         List<string> types = new();
         _hub.Changed += (_, type) =>
         {
-            if (type != "status")
+            if (type is not ("status" or "settings"))
             {
                 types.Add(type);
             }
         };
         return types;
+    }
+
+    private OverlaySettingsPage SettingsPage(string page) => _dashboard.OverlaySettings.Single(p => p.Page.Name == page);
+
+    private ToggleOption Toggle(string page, string label) => SettingsPage(page).Toggles.Single(t => t.Label == label);
+
+    private SliderOption Slider(string page, string label) => SettingsPage(page).Sliders.Single(s => s.Label == label);
+
+    private (string, double, double, double)[] SliderRanges(string page) =>
+        SettingsPage(page).Sliders.Select(s => (s.Label, s.Minimum, s.Maximum, s.Value)).ToArray();
+
+    // The overlay settings a page that connects now gets.
+    private JsonElement PublishedSettings()
+    {
+        using CancellationTokenSource disconnect = new();
+        ChannelReader<string> events = _hub.Subscribe(disconnect.Token);
+        try
+        {
+            while (events.TryRead(out string? message))
+            {
+                if (message.StartsWith("event: settings\n", StringComparison.Ordinal))
+                {
+                    return JsonDocument.Parse(message[(message.IndexOf("data: ", StringComparison.Ordinal) + "data: ".Length)..]).RootElement.Clone();
+                }
+            }
+            throw new InvalidOperationException("No settings published");
+        }
+        finally
+        {
+            disconnect.Cancel();
+        }
     }
 
     /// <summary>

@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Headless.NUnit;
 using Avalonia.Input.Platform;
 using Avalonia.Media;
@@ -45,12 +46,13 @@ public class DashboardEndToEndTests
         {
             await _dashboard.DisposeAsync();
         }
-        foreach (string variable in new[] { "RATRACKER_RA_SERVER", "RATRACKER_POLL_SECONDS" })
+        foreach (string variable in new[] { "RATRACKER_RA_SERVER", "RATRACKER_POLL_SECONDS", "RA_USERNAME", "RA_API_KEY" })
         {
             Environment.SetEnvironmentVariable(variable, null);
         }
         (Settings.Username, Settings.EncryptedApiKey, Settings.EnableStreamLabels,
             Settings.LastPlayedGameId, Settings.LastSelectedSetId, Settings.LastSelectedSetName) = _saved;
+        (Settings.UserInfoOverlay, Settings.FocusOverlay) = (new(), new());
         SettingsService.Instance.SaveSettings();
         StreamLabelService.Instance.IsEnabled = false;
         try
@@ -219,7 +221,117 @@ public class DashboardEndToEndTests
         Assert.That(await window.Clipboard!.TryGetTextAsync(), Is.EqualTo(new Uri(Host, "focus.html").ToString()));
     }
 
+    // As the WPF Stop did (ClearAllLabels): a stopped tracker leaves no stale text on stream.
+    [AvaloniaTest]
+    public async Task Stop_EmptiesTheStreamLabelFiles()
+    {
+        _ra.AddGame(1, "Core Game", 2);
+        MainWindow window = await SignedInAsync("Core Game");
+        string gameTitle = Path.Combine(StreamLabelService.BasePath, "game-info", "title.txt");
+        string focusTitle = Path.Combine(StreamLabelService.BasePath, "focus", "title.txt");
+        window.Click("LabelsToggle");
+        await Ui.Until(() => File.Exists(gameTitle) && File.ReadAllText(gameTitle).Trim() == "Core Game", "game-info/title.txt");
+
+        window.Click("StopButton");
+
+        await Ui.Until(() => File.ReadAllText(gameTitle) == "" && File.ReadAllText(focusTitle) == "", "the label files emptied");
+        Assert.That(Settings.EnableStreamLabels, Is.True, "the labels stay switched on");
+    }
+
+    [AvaloniaTest]
+    public async Task EnvironmentCredentials_LockTheirBoxes_AndSaySo()
+    {
+        Environment.SetEnvironmentVariable("RA_USERNAME", FakeRa.UserName);
+        Environment.SetEnvironmentVariable("RA_API_KEY", FakeRa.ApiKey);
+
+        MainWindow window = await OpenAsync();
+
+        Assert.That(window.Find<TextBox>("UsernameBox").IsEnabled, Is.False);
+        Assert.That(window.Find<TextBox>("ApiKeyBox").IsEnabled, Is.False);
+        TextBlock note = window.Find<TextBlock>("CredentialsNote");
+        Assert.That(note.IsEffectivelyVisible, Is.True);
+        Assert.That(note.Text, Does.Contain("RA_USERNAME").And.Contain("RA_API_KEY"));
+        Assert.That(window.Find<Button>("StartButton").IsEffectivelyEnabled, Is.True, "ready to start");
+        window.Save("4-environment-credentials");
+    }
+
+    [AvaloniaTest]
+    public async Task WithoutEnvironmentCredentials_TheNoteIsHidden()
+    {
+        MainWindow window = await OpenAsync();
+
+        Assert.That(window.Find<TextBox>("UsernameBox").IsEnabled, Is.True);
+        Assert.That(window.Find<TextBlock>("CredentialsNote").IsVisible, Is.False);
+    }
+
+    // Each page's URL in full, even the longest (achievements.html), at the window's smallest width.
+    [AvaloniaTest]
+    public async Task ThePageUrls_FitTheirColumn_AtTheSmallestWindow()
+    {
+        MainWindow window = await OpenAsync();
+        (window.Width, window.Height) = (window.MinWidth, window.MinHeight);
+        window.UpdateLayout();
+
+        ItemsControl pages = window.Find<ItemsControl>("PageList");
+        for (int i = 0; i < pages.ItemCount; i++)
+        {
+            SelectableTextBlock url = pages.ContainerFromIndex(i)!.GetVisualDescendants().OfType<SelectableTextBlock>().Single(b => b.Name == "PageUrl");
+            Assert.That(url.TextLayout.TextLines.Any(l => l.HasCollapsed), Is.False, url.Text + " is cut short");
+        }
+        window.Save("5-smallest");
+    }
+
+    [AvaloniaTest]
+    public async Task AnOverlaySlider_ChangesWhatThePagesGet_AndResetPutsItBack()
+    {
+        MainWindow window = await OpenAsync();
+        await using EventStream events = await EventStream.OpenAsync(Host);
+        await events.Next("settings", s => s.GetProperty("user").GetProperty("labelSize").GetDouble() == 18, "the saved settings at start");
+        OverlaySettingsPage userInfo = OpenOverlaySettings(window, "User Info");
+        Assert.That(Shown<SelectableTextBlock>(window, "SettingsUrl").Text, Is.EqualTo(new Uri(Host, "user.html").ToString()));
+
+        // A click on the track, right of the thumb: the thumb jumps there, to a whole pixel size.
+        Slider label = window.GetVisualDescendants().OfType<Slider>().First(s => s.DataContext is SliderOption { Label: "Label font" });
+        Track track = label.GetVisualDescendants().OfType<Track>().Single();
+        window.Click(track.IncreaseButton!);
+
+        double size = Settings.UserInfoOverlay.LabelSize;
+        Assert.That(size, Is.GreaterThan(18).And.LessThanOrEqualTo(36).And.EqualTo(Math.Round(size)).And.EqualTo(label.Value));
+        await events.Next("settings", s => s.GetProperty("user").GetProperty("labelSize").GetDouble() == size, "the new label size, live");
+
+        CheckBox ratio = window.GetVisualDescendants().OfType<CheckBox>().First(c => c.DataContext is ToggleOption { Label: "Ratio" });
+        window.Click(ratio);
+        Assert.That(Settings.UserInfoOverlay.Ratio, Is.False);
+        await events.Next("settings", s => !s.GetProperty("user").GetProperty("ratio").GetBoolean(), "the ratio row hidden");
+        window.Save("6-overlay-settings");
+
+        window.Click(Shown<Button>(window, "ResetButton"));
+
+        Assert.That((Settings.UserInfoOverlay.LabelSize, Settings.UserInfoOverlay.Ratio), Is.EqualTo((18.0, true)));
+        Assert.That((label.Value, ratio.IsChecked), Is.EqualTo((18.0, (bool?)true)), "the controls moved back");
+        await events.Next("settings", s => s.GetProperty("user").GetProperty("labelSize").GetDouble() == 18
+            && s.GetProperty("user").GetProperty("ratio").GetBoolean(), "the defaults, live");
+        Assert.That(userInfo.Page.Name, Is.EqualTo("User Info"));
+    }
+
     // ---- Helpers ---------------------------------------------------------------------------------------------
+
+    // A control of the shown overlay settings page (they are in a template, so not found by name).
+    private static T Shown<T>(Window window, string name) where T : Control =>
+        window.GetVisualDescendants().OfType<T>().Single(c => c.Name == name && c.IsEffectivelyVisible);
+
+    // The Overlay Settings tab, on one overlay's page.
+    private static OverlaySettingsPage OpenOverlaySettings(MainWindow window, string name)
+    {
+        window.Click("SettingsTab");
+        TabControl tabs = window.Find<TabControl>("OverlaySettingsTabs");
+        int index = tabs.Items.Cast<OverlaySettingsPage>().ToList().FindIndex(p => p.Page.Name == name);
+        window.Click(tabs.ContainerFromIndex(index)!);
+        Assert.That(tabs.SelectedIndex, Is.EqualTo(index));
+        return (OverlaySettingsPage)tabs.SelectedItem!;
+    }
+
+
 
     // The app as Program.Main starts it, on a free port.
     private async Task<MainWindow> OpenAsync()
