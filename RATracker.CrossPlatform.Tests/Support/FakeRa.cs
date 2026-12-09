@@ -80,8 +80,9 @@ public sealed class FakeGame
 /// <summary>
 /// A stand-in for RetroAchievements on a loopback port: one user and their games, served with the v1 and
 /// v2 shapes RATracker.Core reads (Http/V1/V1ApiModels.cs, Services/V2ProgressService.cs, docs/v1, docs/v2).
-/// Tests change the state (add a game, play it, unlock) and every endpoint agrees. A request the fake
-/// doesn't know is answered 404 and listed in <see cref="Unrecognised"/>, which every test should find empty.
+/// Tests change the state (add a game, play it, unlock) and every endpoint agrees, or make it fail
+/// (<see cref="Fail"/>, <see cref="GoDown"/>). A request the fake doesn't know is answered 404 and listed in
+/// <see cref="Unrecognised"/>, which every test should find empty.
 /// </summary>
 public sealed class FakeRa : IDisposable
 {
@@ -90,8 +91,9 @@ public sealed class FakeRa : IDisposable
     public const string Ulid = "01JTESTUSER0000000000000AA";
     public const string Media = "https://media.retroachievements.org";
 
-    private readonly WireMockServer _server;
+    private WireMockServer _server;
     private readonly object _state = new();
+    private readonly ConcurrentDictionary<string, (int Status, string Body, int? RetryAfter)> _faults = new();
     private readonly ConcurrentQueue<(DateTime At, string Call)> _calls = new();
     private readonly ConcurrentQueue<string> _unrecognised = new();
     private readonly Dictionary<long, FakeGame> _games = new();
@@ -100,9 +102,15 @@ public sealed class FakeRa : IDisposable
 
     public FakeRa()
     {
-        _server = WireMockServer.Start(new WireMockServerSettings { Urls = new[] { "http://127.0.0.1:" + FreePort() } });
-        _server.Given(Request.Create().WithPath("/*").UsingAnyMethod()).RespondWith(Response.Create().WithCallback(Handle));
+        _server = Listen("http://127.0.0.1:" + FreePort());
         Url = _server.Url!;
+    }
+
+    private WireMockServer Listen(string url)
+    {
+        WireMockServer server = WireMockServer.Start(new WireMockServerSettings { Urls = new[] { url } });
+        server.Given(Request.Create().WithPath("/*").UsingAnyMethod()).RespondWith(Response.Create().WithCallback(Handle));
+        return server;
     }
 
     /// <summary>The value for RATRACKER_RA_SERVER.</summary>
@@ -203,6 +211,24 @@ public sealed class FakeRa : IDisposable
         }
     }
 
+    // ---- Trouble --------------------------------------------------------------------------------------
+
+    /// <summary>
+    /// Answers every request whose path starts with <paramref name="path"/> ("/v2/", "/API/", or one endpoint)
+    /// with this status and body instead, plus a Retry-After header when given, until <see cref="Recover"/>.
+    /// Status 200 with a broken body is a malformed answer. The requests are still logged.
+    /// </summary>
+    public void Fail(string path, int status, string body = "", int? retryAfter = null) => _faults[path] = (status, body, retryAfter);
+
+    /// <summary>Answers every request normally again.</summary>
+    public void Recover() => _faults.Clear();
+
+    /// <summary>Stops listening, so every request is refused, as when RetroAchievements is down.</summary>
+    public void GoDown() => _server.Stop();
+
+    /// <summary>Listens again on the same port.</summary>
+    public void ComeBack() => _server = Listen(Url);
+
     // ---- Request log ----------------------------------------------------------------------------------
 
     /// <summary>Every request so far, as path?query with the query decoded.</summary>
@@ -232,6 +258,15 @@ public sealed class FakeRa : IDisposable
         string call = request.Path + (rawQuery.Length == 0 ? "" : "?" + Uri.UnescapeDataString(rawQuery));
         _calls.Enqueue((DateTime.UtcNow, call));
         NameValueCollection query = HttpUtility.ParseQueryString(rawQuery);
+        foreach ((string path, (int status, string body, int? retryAfter)) in _faults)
+        {
+            if (request.Path.StartsWith(path, StringComparison.Ordinal))
+            {
+                ResponseMessage fault = Text(status, body, "application/json");
+                if (retryAfter != null) fault.AddHeader("Retry-After", retryAfter.Value.ToString(CultureInfo.InvariantCulture));
+                return fault;
+            }
+        }
         try
         {
             if (request.Method != "GET")
@@ -267,6 +302,10 @@ public sealed class FakeRa : IDisposable
                 return V1(q, new[] { "g", "a" }, () => GameInfoAndUserProgress(Game(q["g"])), RejectKey);
             case user:
                 return V2(request, q, new string[0], () => UserResource());
+            case user + "/player-games" when q["filter[gameId]"] != null:
+                // The v2 per-game progress, tried only when the v1 game call fails (V2ProgressService).
+                Require(q, "include", "game,achievementSets,playerAchievementSets");
+                return V2(request, q, new[] { "include", "filter[gameId]" }, () => PlayerGame(Game(q["filter[gameId]"])));
             case user + "/player-games":
                 Require(q, "include", "game");
                 Require(q, "sort", null, "-lastPlayedAt");
@@ -503,18 +542,53 @@ public sealed class FakeRa : IDisposable
         {
             type = "player-games",
             id = Str(3_000_000 + g.Id),
-            attributes = new
-            {
-                lastPlayedAt = V2Date(g.LastPlayed!.Value),
-                firstUnlockAt = V2Date(g.All.Min(a => a.Softcore)),
-                lastUnlockAt = V2Date(g.All.Max(a => a.Softcore)),
-                lastUnlockHardcoreAt = V2Date(g.All.Max(a => a.Hardcore)),
-                beatenAt = (string?)null,
-                beatenHardcoreAt = (string?)null,
-                playtimeTotalSeconds = 600,
-            },
+            attributes = PlayerGameAttributes(g),
             relationships = new { game = new { data = Ref("games", g.Id) } },
         }, page => page.Select(GameResource).ToArray());
+    }
+
+    private static object PlayerGameAttributes(FakeGame g) => new
+    {
+        lastPlayedAt = V2Date(g.LastPlayed!.Value),
+        firstUnlockAt = V2Date(g.All.Min(a => a.Softcore)),
+        lastUnlockAt = V2Date(g.All.Max(a => a.Softcore)),
+        lastUnlockHardcoreAt = V2Date(g.All.Max(a => a.Hardcore)),
+        beatenAt = (string?)null,
+        beatenHardcoreAt = (string?)null,
+        playtimeTotalSeconds = 600,
+    };
+
+    // One game's record (filter[gameId]), with the game, its sets and the user's progress per set. The sets
+    // list no achievements: player-games carries no per-achievement list (docs/guides/v2-status.md).
+    private object PlayerGame(FakeGame game)
+    {
+        if (game.LastPlayed == null)
+        {
+            return new { data = Array.Empty<object>() };
+        }
+        List<FakeSet> engaged = Engaged(game);
+        return new
+        {
+            data = new[]
+            {
+                new
+                {
+                    type = "player-games",
+                    id = Str(3_000_000 + game.Id),
+                    attributes = PlayerGameAttributes(game),
+                    relationships = new
+                    {
+                        game = new { data = Ref("games", game.Id) },
+                        achievementSets = new { data = game.Sets.Select(s => Ref("achievement-sets", s.Id)).ToArray() },
+                        playerAchievementSets = new { data = engaged.Select(s => Ref("player-achievement-sets", 2_000_000 + s.Id)).ToArray() },
+                    },
+                },
+            },
+            included = game.Sets.Select(s => SetResource(game, s))
+                .Prepend(GameResource(game))
+                .Concat(engaged.Select(s => PlayerSetResource(game, s)))
+                .ToArray(),
+        };
     }
 
     private static object GameResource(FakeGame g) => new { type = "games", id = Str(g.Id), attributes = GameAttributes(g) };
@@ -572,36 +646,40 @@ public sealed class FakeRa : IDisposable
     // The user's progress per set of the game, for the sets they have unlocked something in.
     private object PlayerAchievementSets(FakeGame game)
     {
-        List<FakeSet> engaged = game.Sets.Where(s => s.Achievements.Any(a => a.Softcore != null)).ToList();
+        List<FakeSet> engaged = Engaged(game);
         return new
         {
-            data = engaged.Select(s =>
-            {
-                List<FakeAchievement> soft = s.Achievements.Where(a => a.Softcore != null).ToList();
-                List<FakeAchievement> hard = s.Achievements.Where(a => a.Hardcore != null).ToList();
-                return new
-                {
-                    type = "player-achievement-sets",
-                    id = Str(2_000_000 + s.Id),
-                    attributes = new
-                    {
-                        achievementsUnlocked = soft.Count,
-                        achievementsUnlockedHardcore = hard.Count,
-                        points = soft.Sum(a => a.Points),
-                        pointsHardcore = hard.Sum(a => a.Points),
-                        pointsWeighted = hard.Sum(a => a.TrueRatio),
-                        completionPercentage = Fraction(soft.Count, s.Achievements.Count),
-                        completionPercentageHardcore = Fraction(hard.Count, s.Achievements.Count),
-                        lastUnlockAt = V2Date(soft.Max(a => a.Softcore)),
-                        lastUnlockHardcoreAt = V2Date(hard.Max(a => a.Hardcore)),
-                        completedAt = soft.Count == s.Achievements.Count ? V2Date(soft.Max(a => a.Softcore)) : null,
-                        completedHardcoreAt = hard.Count == s.Achievements.Count ? V2Date(hard.Max(a => a.Hardcore)) : null,
-                        setContext = new[] { new { achievementSetId = s.Id, gameId = game.Id, type = s.Type } },
-                    },
-                    relationships = new { achievementSet = new { data = Ref("achievement-sets", s.Id) } },
-                };
-            }).ToArray(),
+            data = engaged.Select(s => PlayerSetResource(game, s)).ToArray(),
             included = engaged.Select(s => SetResource(game, s)).ToArray(),
+        };
+    }
+
+    private static List<FakeSet> Engaged(FakeGame game) => game.Sets.Where(s => s.Achievements.Any(a => a.Softcore != null)).ToList();
+
+    private static object PlayerSetResource(FakeGame game, FakeSet s)
+    {
+        List<FakeAchievement> soft = s.Achievements.Where(a => a.Softcore != null).ToList();
+        List<FakeAchievement> hard = s.Achievements.Where(a => a.Hardcore != null).ToList();
+        return new
+        {
+            type = "player-achievement-sets",
+            id = Str(2_000_000 + s.Id),
+            attributes = new
+            {
+                achievementsUnlocked = soft.Count,
+                achievementsUnlockedHardcore = hard.Count,
+                points = soft.Sum(a => a.Points),
+                pointsHardcore = hard.Sum(a => a.Points),
+                pointsWeighted = hard.Sum(a => a.TrueRatio),
+                completionPercentage = Fraction(soft.Count, s.Achievements.Count),
+                completionPercentageHardcore = Fraction(hard.Count, s.Achievements.Count),
+                lastUnlockAt = V2Date(soft.Max(a => a.Softcore)),
+                lastUnlockHardcoreAt = V2Date(hard.Max(a => a.Hardcore)),
+                completedAt = soft.Count == s.Achievements.Count ? V2Date(soft.Max(a => a.Softcore)) : null,
+                completedHardcoreAt = hard.Count == s.Achievements.Count ? V2Date(hard.Max(a => a.Hardcore)) : null,
+                setContext = new[] { new { achievementSetId = s.Id, gameId = game.Id, type = s.Type } },
+            },
+            relationships = new { achievementSet = new { data = Ref("achievement-sets", s.Id) } },
         };
     }
 

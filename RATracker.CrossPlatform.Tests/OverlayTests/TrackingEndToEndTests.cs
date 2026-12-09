@@ -14,7 +14,7 @@ namespace RATracker.Tests.OverlayTests;
 /// page reads it: /events. The fake changes under it (unlocks, another game, a refused key).
 /// </summary>
 [TestFixture, NonParallelizable]
-public class TrackingEndToEndTests
+public partial class TrackingEndToEndTests
 {
     private const string Media = FakeRa.Media;
     private FakeRa _ra = null!;
@@ -411,7 +411,7 @@ public class TrackingEndToEndTests
         ? DateTime.Parse(at, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal)
         : null;
 
-    private static async Task<string> StatusUntil(HttpClient http, Func<string, bool> condition, string what)
+    private static async Task<string> StatusUntil(HttpClient http, Func<string, bool> condition, string what, int seconds = 10)
     {
         Stopwatch clock = Stopwatch.StartNew();
         while (true)
@@ -422,9 +422,9 @@ public class TrackingEndToEndTests
             {
                 return text;
             }
-            if (clock.Elapsed > TimeSpan.FromSeconds(10))
+            if (clock.Elapsed > TimeSpan.FromSeconds(seconds))
             {
-                Assert.Fail($"/status never showed {what} in 10 s; it says \"{text}\"");
+                Assert.Fail($"/status never showed {what} in {seconds} s; it says \"{text}\"");
             }
             await Task.Delay(50);
         }
