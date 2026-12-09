@@ -1,0 +1,249 @@
+using System.Text.Json;
+using Avalonia.Controls;
+using Avalonia.Headless.NUnit;
+using Avalonia.Input.Platform;
+using Avalonia.Media;
+using Avalonia.VisualTree;
+using RATracker.App;
+using RATracker.Tests.Support;
+using RATracker.WPF.Models;
+using RATracker.WPF.Services;
+
+namespace RATracker.Tests.Desktop;
+
+/// <summary>
+/// The real window, headless, driven with the mouse and keyboard. Its overlay host runs in the test's process
+/// on a free port and tracks the fake RetroAchievements over real HTTP; what OBS gets is read from /events.
+/// </summary>
+[TestFixture, NonParallelizable]
+public class DashboardEndToEndTests
+{
+    private FakeRa _ra = null!;
+    private MainViewModel? _dashboard;
+    private MainWindow? _window;
+    private (string Username, string Key, bool Labels, long Game, long SetId, string SetName) _saved;
+
+    private static AppSettings Settings => SettingsService.Instance.Settings;
+
+    [SetUp]
+    public void SetUp()
+    {
+        _ra = new FakeRa();
+        Environment.SetEnvironmentVariable("RATRACKER_RA_SERVER", _ra.Url);
+        Environment.SetEnvironmentVariable("RATRACKER_POLL_SECONDS", "1");
+        _saved = (Settings.Username, Settings.EncryptedApiKey, Settings.EnableStreamLabels,
+            Settings.LastPlayedGameId, Settings.LastSelectedSetId, Settings.LastSelectedSetName);
+        // Signed out: the boxes start empty.
+        (Settings.Username, Settings.EncryptedApiKey, Settings.EnableStreamLabels) = ("", "", false);
+    }
+
+    [TearDown]
+    public async Task TearDown()
+    {
+        _window?.Close();
+        if (_dashboard != null)
+        {
+            await _dashboard.DisposeAsync();
+        }
+        foreach (string variable in new[] { "RATRACKER_RA_SERVER", "RATRACKER_POLL_SECONDS" })
+        {
+            Environment.SetEnvironmentVariable(variable, null);
+        }
+        (Settings.Username, Settings.EncryptedApiKey, Settings.EnableStreamLabels,
+            Settings.LastPlayedGameId, Settings.LastSelectedSetId, Settings.LastSelectedSetName) = _saved;
+        SettingsService.Instance.SaveSettings();
+        StreamLabelService.Instance.IsEnabled = false;
+        try
+        {
+            Assert.That(_ra.Unrecognised, Is.Empty, "requests the fake RetroAchievements doesn't know");
+            Assert.That(Pictures.Refused, Is.Empty, "pictures asked for from anywhere but RetroAchievements' media server");
+        }
+        finally
+        {
+            _ra.Dispose();
+        }
+    }
+
+    [AvaloniaTest]
+    public async Task SignIn_Start_PickASet_ClickAnAchievement_AndOverlaysGetTheFocus()
+    {
+        FakeGame smw = _ra.AddGame(228, "Super Mario World", 4, ("bonus", "Bonus Stars", 3));
+        FakeAchievement[] core = smw.Core.Achievements.ToArray();
+        FakeAchievement[] bonus = smw.Subsets[0].Achievements.ToArray();
+        _ra.Unlock(core[0], atUtc: DateTime.UtcNow.AddDays(-2));
+
+        MainWindow window = await OpenAsync();
+        await using EventStream events = await EventStream.OpenAsync(Host);
+        TextBlock status = window.Find<TextBlock>("StatusText");
+        await Ui.Until(() => status.Text == "Stopped.", "the tracker waiting for Start");
+        Assert.That(window.Find<Button>("StartButton").IsEffectivelyEnabled, Is.False, "no username or key yet");
+        window.Save("1-signed-out");
+
+        window.Type("UsernameBox", FakeRa.UserName);
+        window.Type("ApiKeyBox", FakeRa.ApiKey);
+        window.Click("StartButton");
+
+        TextBlock title = window.Find<TextBlock>("GameTitle");
+        await Ui.Until(() => title.Text == "Super Mario World", "the game on the dashboard");
+        Assert.Multiple(() =>
+        {
+            Assert.That(window.Find<TextBox>("ApiKeyBox").PasswordChar, Is.Not.EqualTo(default(char)), "the key is masked");
+            Assert.That(window.Find<TextBlock>("UserNameText").Text, Is.EqualTo(FakeRa.UserName));
+            Assert.That(window.Find<TextBlock>("RankText").Text, Is.EqualTo("#" + _ra.Rank));
+            Assert.That(window.Find<TextBlock>("CountText").Text, Is.EqualTo("1 / 4 achievements"));
+            Assert.That(window.Find<TextBlock>("ProgressText").Text, Is.EqualTo("25.0%"));
+            Assert.That(window.Find<TextBlock>("FocusTitle").Text, Is.EqualTo(core[1].Title), "the first locked one");
+            Assert.That(window.Find<ListBox>("AchievementList").ItemCount, Is.EqualTo(4));
+            Assert.That(window.Find<Button>("StopButton").IsVisible, Is.True);
+            Assert.That(window.Find<TextBox>("UsernameBox").IsEnabled, Is.False, "no edits while tracking");
+            Assert.That((Settings.Username, SettingsService.Instance.GetApiKey()), Is.EqualTo((FakeRa.UserName, FakeRa.ApiKey)), "saved on Start");
+        });
+
+        // Pick the bonus set, from the drop-down.
+        ComboBox picker = window.Find<ComboBox>("SetPicker");
+        window.Click(picker);
+        Assert.That(picker.IsDropDownOpen, Is.True);
+        window.Click(picker.ContainerFromIndex(1)!);
+
+        ListBox list = window.Find<ListBox>("AchievementList");
+        Assert.That(list.ItemCount, Is.EqualTo(3), "the bonus set's");
+        Assert.That(window.Find<TextBlock>("CountText").Text, Is.EqualTo("0 / 3 achievements"));
+        Assert.That(Id(await events.Next("focus", f => Id(f) == bonus[0].Id, "the bonus set's first")), Is.EqualTo(bonus[0].Id));
+
+        // Click its third achievement.
+        window.Click(list.ContainerFromIndex(2)!);
+
+        JsonElement focus = await events.Next("focus", f => Id(f) == bonus[2].Id, "the clicked one");
+        Assert.That(focus.GetProperty("title").GetString(), Is.EqualTo(bonus[2].Title));
+        Assert.That(window.Find<TextBlock>("FocusTitle").Text, Is.EqualTo(bonus[2].Title));
+        Assert.That(list.SelectedIndex, Is.EqualTo(2));
+
+        // Badges and the avatar, from RetroAchievements' media server (the loopback stand-in).
+        Image badge = window.Find<Image>("FocusBadge");
+        await Ui.Until(() => badge.Source != null && window.Find<Image>("Avatar").Source != null, "the pictures");
+        Assert.That(Pictures.Requested, Has.Member($"/Badge/{bonus[2].Id:D5}.png").And.Member($"/UserPic/{FakeRa.UserName}.png"));
+        window.Save("2-tracking");
+    }
+
+    [AvaloniaTest]
+    public async Task PrevNext_Browse_AndSetFocus_SendsIt()
+    {
+        FakeGame game = _ra.AddGame(1, "Core Game", 4);
+        FakeAchievement[] core = game.Core.Achievements.ToArray();
+        MainWindow window = await SignedInAsync("Core Game");
+        await using EventStream events = await EventStream.OpenAsync(Host);
+        await events.Next("focus", f => Id(f) == core[0].Id);
+
+        window.Click("NextButton");
+        window.Click("NextButton");
+        Assert.That(window.Find<TextBlock>("FocusTitle").Text, Is.EqualTo(core[2].Title));
+        window.Click("SetFocusButton");
+
+        Assert.That(Id(await events.Next("focus")), Is.EqualTo(core[2].Id), "Prev and Next sent nothing; Set Focus did");
+    }
+
+    [AvaloniaTest]
+    public async Task Stop_StopsPolling_AndStartResumesIt()
+    {
+        _ra.AddGame(1, "Core Game", 2);
+        MainWindow window = await SignedInAsync("Core Game");
+
+        window.Click("StopButton");
+        TextBlock status = window.Find<TextBlock>("StatusText");
+        await Ui.Until(() => status.Text == "Stopped.", "the tracker stopped");
+        Assert.That(window.Find<TextBlock>("GameTitle").Text, Is.EqualTo("Core Game"), "the game stays");
+        int polls = _ra.CallsTo("/player-games?");
+
+        // Three poll intervals (RATRACKER_POLL_SECONDS=1) with no poll. Proving an absence takes waiting.
+        await Task.Delay(TimeSpan.FromSeconds(3));
+        Assert.That(_ra.CallsTo("/player-games?"), Is.EqualTo(polls), "no polls while stopped");
+
+        window.Click("StartButton");
+        await Ui.Until(() => _ra.CallsTo("/player-games?") > polls, "polling again");
+    }
+
+    [AvaloniaTest]
+    public async Task AFailedPoll_TurnsTheStatusRed_UntilPollsWorkAgain()
+    {
+        _ra.AddGame(1, "Core Game", 2);
+        _ra.RejectKey = true;
+        MainWindow window = await OpenAsync();
+        TextBlock status = window.Find<TextBlock>("StatusText");
+        IBrush? normal = status.Foreground;
+        window.Type("UsernameBox", FakeRa.UserName);
+        window.Type("ApiKeyBox", FakeRa.ApiKey);
+        window.Click("StartButton");
+
+        // The next poll's progress ("Updating user info...") shows in red too, until that poll succeeds.
+        await Ui.Until(() => status.Classes.Contains("failed") && status.Text!.StartsWith("RetroAchievements error", StringComparison.Ordinal),
+            "the error, in red");
+        Assert.That(((ISolidColorBrush)status.Foreground!).Color, Is.EqualTo(Color.Parse("#E43E2C")));
+        window.Save("3-poll-failed");
+
+        _ra.RejectKey = false;
+        await Ui.Until(() => !status.Classes.Contains("failed"), "the red gone once a poll works");
+        Assert.That(status.Foreground, Is.EqualTo(normal));
+    }
+
+    [AvaloniaTest]
+    public async Task TheLabelsToggle_WritesTheStreamLabelFiles()
+    {
+        FakeGame game = _ra.AddGame(1, "Core Game", 2);
+        MainWindow window = await SignedInAsync("Core Game");
+        string gameTitle = Path.Combine(StreamLabelService.BasePath, "game-info", "title.txt");
+        string focusTitle = Path.Combine(StreamLabelService.BasePath, "focus", "title.txt");
+        if (File.Exists(gameTitle))
+        {
+            File.Delete(gameTitle);
+        }
+
+        window.Click("LabelsToggle");
+
+        Assert.That(Settings.EnableStreamLabels, Is.True, "remembered");
+        await Ui.Until(() => File.Exists(gameTitle) && File.ReadAllText(gameTitle).Trim() == "Core Game", "game-info/title.txt");
+        Assert.That(File.ReadAllText(focusTitle).Trim(), Is.EqualTo(game.Core.Achievements[0].Title));
+
+        window.Click("LabelsToggle");
+        Assert.That(Settings.EnableStreamLabels, Is.False);
+    }
+
+    [AvaloniaTest]
+    public async Task Copy_PutsAPagesUrlOnTheClipboard()
+    {
+        MainWindow window = await OpenAsync();
+        Control focusRow = window.Find<ItemsControl>("PageList").ContainerFromIndex(2)!;
+
+        window.Click(focusRow.GetVisualDescendants().OfType<Button>().Single());
+        Ui.Flush();
+
+        Assert.That(await window.Clipboard!.TryGetTextAsync(), Is.EqualTo(new Uri(Host, "focus.html").ToString()));
+    }
+
+    // ---- Helpers ---------------------------------------------------------------------------------------------
+
+    // The app as Program.Main starts it, on a free port.
+    private async Task<MainWindow> OpenAsync()
+    {
+        _dashboard = await MainViewModel.StartAsync(new[] { "--urls", "http://127.0.0.1:0" });
+        _window = new MainWindow { DataContext = _dashboard };
+        _window.Show();
+        Ui.Flush();
+        return _window;
+    }
+
+    private async Task<MainWindow> SignedInAsync(string gameTitle)
+    {
+        MainWindow window = await OpenAsync();
+        window.Type("UsernameBox", FakeRa.UserName);
+        window.Type("ApiKeyBox", FakeRa.ApiKey);
+        window.Click("StartButton");
+        TextBlock title = window.Find<TextBlock>("GameTitle");
+        await Ui.Until(() => title.Text == gameTitle, gameTitle + " on the dashboard");
+        return window;
+    }
+
+    /// <summary>The overlay host's address, as the page URLs give it.</summary>
+    private Uri Host => new(new Uri(_dashboard!.Pages[0].Url), "/");
+
+    private static int? Id(JsonElement focus) => focus.ValueKind == JsonValueKind.Object ? focus.GetProperty("id").GetInt32() : null;
+}
