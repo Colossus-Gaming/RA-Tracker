@@ -1,0 +1,225 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:app="using:RATracker.App"
+        xmlns:models="using:RATracker.Models"
+        x:Class="RATracker.App.MainWindow"
+        x:DataType="app:MainViewModel"
+        Title="RA Tracker"
+        Width="1180" Height="800" MinWidth="960" MinHeight="640"
+        Background="#1E1E1E">
+
+    <!-- The WPF app's palette: #252526 cards, #007ACC blue, #4EC9B0 green, #FFD700 gold. -->
+    <Window.Styles>
+        <Style Selector="Border.card">
+            <Setter Property="Background" Value="#252526"/>
+            <Setter Property="BorderBrush" Value="#3C3C3C"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="6"/>
+            <Setter Property="Padding" Value="14"/>
+            <Setter Property="Margin" Value="6"/>
+        </Style>
+        <Style Selector="TextBlock.header">
+            <Setter Property="FontSize" Value="16"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Margin" Value="0,0,0,10"/>
+        </Style>
+        <Style Selector="TextBlock.muted">
+            <Setter Property="Foreground" Value="#888888"/>
+            <Setter Property="FontSize" Value="12"/>
+        </Style>
+        <Style Selector="TextBlock#StatusText">
+            <Setter Property="Foreground" Value="#888888"/>
+        </Style>
+        <Style Selector="TextBlock#StatusText.failed">
+            <Setter Property="Foreground" Value="#E43E2C"/>
+        </Style>
+        <Style Selector="TextBlock#ProgressText">
+            <Setter Property="Foreground" Value="#4EC9B0"/>
+        </Style>
+        <Style Selector="TextBlock#ProgressText.mastered">
+            <Setter Property="Foreground" Value="#FFD700"/>
+        </Style>
+        <!-- Locked badges are dimmed, as on the site. -->
+        <Style Selector="Grid.locked Image">
+            <Setter Property="Opacity" Value="0.45"/>
+        </Style>
+        <Style Selector="Grid.locked">
+            <Setter Property="Cursor" Value="Hand"/>
+        </Style>
+    </Window.Styles>
+
+    <DockPanel>
+        <!-- Login bar, status strip and user profile. -->
+        <Border DockPanel.Dock="Top" Background="#252526" Padding="16,10">
+            <Grid ColumnDefinitions="*,Auto">
+                <StackPanel Spacing="6">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <StackPanel>
+                            <TextBlock Classes="muted" Text="Username"/>
+                            <TextBox Name="UsernameBox" Width="170" Text="{Binding Username}" IsEnabled="{Binding !IsPolling}"/>
+                        </StackPanel>
+                        <StackPanel>
+                            <TextBlock Classes="muted" Text="Web API Key"/>
+                            <TextBox Name="ApiKeyBox" Width="230" PasswordChar="•" Text="{Binding ApiKey}" IsEnabled="{Binding !IsPolling}"
+                                     ToolTip.Tip="retroachievements.org: Settings → Keys → Web API Key"/>
+                        </StackPanel>
+                        <Button Name="StartButton" Content="▶ Start" Classes="accent" MinWidth="90" VerticalAlignment="Bottom"
+                                Command="{Binding StartCommand}" IsVisible="{Binding !IsPolling}"/>
+                        <Button Name="StopButton" Content="■ Stop" MinWidth="90" VerticalAlignment="Bottom"
+                                Command="{Binding StopCommand}" IsVisible="{Binding IsPolling}"/>
+                    </StackPanel>
+                    <TextBlock Name="StatusText" Text="{Binding Status}" Classes.failed="{Binding StatusFailed}"
+                               FontSize="12" TextWrapping="Wrap" MaxWidth="700" HorizontalAlignment="Left"/>
+                </StackPanel>
+
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center"
+                            IsVisible="{Binding User, Converter={x:Static ObjectConverters.IsNotNull}}">
+                    <StackPanel VerticalAlignment="Center">
+                        <TextBlock Name="UserNameText" Text="{Binding User.UserName}" FontSize="15" FontWeight="Bold" HorizontalAlignment="Right"/>
+                        <TextBlock Text="{Binding User.Motto}" Classes="muted" FontStyle="Italic" HorizontalAlignment="Right"
+                                   MaxWidth="260" TextTrimming="CharacterEllipsis"
+                                   IsVisible="{Binding User.Motto, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
+                        <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Right">
+                            <TextBlock Name="RankText" Text="{Binding UserRank}" Foreground="#FFD700" FontWeight="Bold" ToolTip.Tip="Site rank"/>
+                            <TextBlock Text="•" Foreground="#3C3C3C"/>
+                            <TextBlock Name="PointsText" Text="{Binding UserPoints}" Foreground="#4EC9B0" FontWeight="Bold" ToolTip.Tip="Points"/>
+                            <TextBlock Name="TruePointsText" Text="{Binding UserTruePoints}" Classes="muted" VerticalAlignment="Center" ToolTip.Tip="True (weighted) points"/>
+                        </StackPanel>
+                    </StackPanel>
+                    <Border Width="50" Height="50" CornerRadius="25" ClipToBounds="True" BorderBrush="#007ACC" BorderThickness="2">
+                        <Image Name="Avatar" app:RemoteImage.Url="{Binding User.UserPic}"/>
+                    </Border>
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <Grid ColumnDefinitions="*,*" Margin="6">
+            <ScrollViewer>
+                <StackPanel>
+                    <!-- Current game -->
+                    <Border Classes="card">
+                        <StackPanel Spacing="10">
+                            <TextBlock Classes="header" Margin="0" Text="Current Game"/>
+                            <Grid ColumnDefinitions="Auto,*,Auto">
+                                <Border Width="80" Height="80" CornerRadius="5" ClipToBounds="True" Background="#333333" Margin="0,0,14,0">
+                                    <Image Name="GameBadge" app:RemoteImage.Url="{Binding GameBadge}"/>
+                                </Border>
+                                <StackPanel Grid.Column="1" Spacing="3">
+                                    <TextBlock Name="GameTitle" Text="{Binding GameTitle}" FontSize="18" FontWeight="Bold" TextTrimming="CharacterEllipsis"/>
+                                    <TextBlock Text="{Binding Game.ConsoleName}" Foreground="#007ACC"/>
+                                    <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,4,0,0" IsVisible="{Binding HasMultipleSets}">
+                                        <TextBlock Text="Set:" Foreground="#CCCCCC" VerticalAlignment="Center"/>
+                                        <ComboBox Name="SetPicker" Width="250" ItemsSource="{Binding Sets}" SelectedItem="{Binding SelectedSet}">
+                                            <ComboBox.ItemTemplate>
+                                                <DataTemplate x:DataType="models:AchievementSet">
+                                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                                        <TextBlock Text="{Binding TypeLabel}" FontSize="10" FontWeight="Bold" Foreground="#FFD700" VerticalAlignment="Center"/>
+                                                        <TextBlock Text="{Binding DisplayName}" TextTrimming="CharacterEllipsis"/>
+                                                        <TextBlock Text="{Binding AchievementCount, StringFormat='({0})'}" Foreground="#888888"/>
+                                                    </StackPanel>
+                                                </DataTemplate>
+                                            </ComboBox.ItemTemplate>
+                                        </ComboBox>
+                                    </StackPanel>
+                                </StackPanel>
+                                <StackPanel Grid.Column="2" Margin="14,0,0,0"
+                                            IsVisible="{Binding Game, Converter={x:Static ObjectConverters.IsNotNull}}">
+                                    <TextBlock Name="ProgressText" Text="{Binding ProgressText}" Classes.mastered="{Binding IsMastered}"
+                                               FontSize="18" FontWeight="Bold" HorizontalAlignment="Right"/>
+                                    <TextBlock Name="CountText" Text="{Binding CountText}" Foreground="#CCCCCC" HorizontalAlignment="Right"/>
+                                </StackPanel>
+                            </Grid>
+                            <ProgressBar Value="{Binding Percent}" Maximum="100" Height="8" Foreground="#4EC9B0"/>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Current focus -->
+                    <Border Classes="card">
+                        <DockPanel>
+                            <TextBlock DockPanel.Dock="Top" Classes="header" Text="Current Focus"/>
+                            <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Center" Spacing="8" Margin="0,14,0,0">
+                                <Button Name="PreviousButton" Content="◀ Prev" MinWidth="80" Command="{Binding PreviousCommand}"/>
+                                <Button Name="SetFocusButton" Content="Set Focus" Classes="accent" MinWidth="100" Command="{Binding SetFocusCommand}"/>
+                                <Button Name="NextButton" Content="Next ▶" MinWidth="80" Command="{Binding NextCommand}"/>
+                            </StackPanel>
+                            <Grid ColumnDefinitions="Auto,*,Auto" RowDefinitions="Auto,*">
+                                <Border Grid.RowSpan="2" Width="64" Height="64" CornerRadius="5" ClipToBounds="True" Margin="0,0,12,0"
+                                        VerticalAlignment="Top" Background="#333333"
+                                        IsVisible="{Binding Focus, Converter={x:Static ObjectConverters.IsNotNull}}">
+                                    <Image Name="FocusBadge" app:RemoteImage.Url="{Binding Focus.BadgeUri}"/>
+                                </Border>
+                                <TextBlock Grid.Column="1" Name="FocusTitle" Text="{Binding FocusTitle}" FontWeight="Bold" TextWrapping="Wrap"/>
+                                <TextBlock Grid.Column="2" Name="FocusPoints" Text="{Binding Focus.Points, StringFormat='{}{0} pts'}"
+                                           FontSize="18" FontWeight="Bold" Foreground="#FFD700" Margin="10,0,0,0"
+                                           IsVisible="{Binding Focus, Converter={x:Static ObjectConverters.IsNotNull}}"/>
+                                <TextBlock Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" Name="FocusDescription" Text="{Binding Focus.Description}"
+                                           Foreground="#CCCCCC" TextWrapping="Wrap" Margin="0,5,0,0"/>
+                            </Grid>
+                        </DockPanel>
+                    </Border>
+
+                    <!-- OBS: what the control page (index.html) offers -->
+                    <Border Classes="card">
+                        <StackPanel Spacing="8">
+                            <TextBlock Classes="header" Margin="0" Text="OBS"/>
+                            <TextBlock Classes="muted" TextWrapping="Wrap"
+                                       Text="Add a Browser source in OBS for each overlay and paste its URL. The pages are already transparent."/>
+                            <ItemsControl Name="PageList" ItemsSource="{Binding Pages}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="app:OverlayPage">
+                                        <Grid ColumnDefinitions="130,*,90,Auto" Margin="0,2">
+                                            <TextBlock Text="{Binding Name}" VerticalAlignment="Center"/>
+                                            <SelectableTextBlock Grid.Column="1" Text="{Binding Url}" Foreground="#4EC9B0" VerticalAlignment="Center"
+                                                                 TextTrimming="CharacterEllipsis"/>
+                                            <TextBlock Grid.Column="2" Text="{Binding Size}" Classes="muted" VerticalAlignment="Center"/>
+                                            <Button Grid.Column="3" Content="Copy" Padding="10,3" Click="OnCopy"/>
+                                        </Grid>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,6,0,0">
+                                <CheckBox Name="LabelsToggle" Content="Write stream-label files" IsChecked="{Binding LabelsEnabled}"/>
+                                <Button Name="OpenLabelsFolder" Content="Open folder" Click="OnOpenLabelsFolder" VerticalAlignment="Center"/>
+                            </StackPanel>
+                            <TextBlock Classes="muted" TextWrapping="Wrap"
+                                       Text="{Binding LabelsFolder, StringFormat='Text files for OBS Text sources (Read from file), in {0}'}"/>
+                            <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,6,0,0">
+                                <Button Name="TestUnlockButton" Content="Test unlock" Command="{Binding TestUnlockCommand}"/>
+                                <Button Name="TestMasteryButton" Content="Test mastery" Command="{Binding TestMasteryCommand}"/>
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </ScrollViewer>
+
+            <!-- The chosen set's achievements (new: the WPF app has no such list). -->
+            <Border Grid.Column="1" Classes="card">
+                <DockPanel>
+                    <TextBlock DockPanel.Dock="Top" Classes="header" Margin="0,0,0,2" Text="Achievements"/>
+                    <TextBlock DockPanel.Dock="Top" Classes="muted" Margin="0,0,0,8" Text="Click a locked achievement to focus it."/>
+                    <ListBox Name="AchievementList" ItemsSource="{Binding Achievements}" SelectedItem="{Binding SelectedAchievement}"
+                             Background="Transparent">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate x:DataType="models:Achievement">
+                                <Grid ColumnDefinitions="Auto,*,Auto" Classes.locked="{Binding DateEarned, Converter={x:Static ObjectConverters.IsNull}}">
+                                    <Border Width="40" Height="40" CornerRadius="4" ClipToBounds="True" Background="#333333" Margin="0,0,10,0">
+                                        <Image app:RemoteImage.Url="{Binding BadgeUri}"/>
+                                    </Border>
+                                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                        <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                                        <TextBlock Text="{Binding Description}" Classes="muted" FontSize="11" TextTrimming="CharacterEllipsis"/>
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="2" VerticalAlignment="Center" Margin="8,0,0,0">
+                                        <TextBlock Text="{Binding Points, StringFormat='{}{0} pts'}" Foreground="#FFD700" HorizontalAlignment="Right"/>
+                                        <TextBlock Text="{Binding DateEarned, StringFormat='{}{0:d}'}" Classes="muted" FontSize="11" HorizontalAlignment="Right"
+                                                   IsVisible="{Binding DateEarned, Converter={x:Static ObjectConverters.IsNotNull}}"/>
+                                    </StackPanel>
+                                </Grid>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                </DockPanel>
+            </Border>
+        </Grid>
+    </DockPanel>
+</Window>

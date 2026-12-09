@@ -1,0 +1,459 @@
+using Avalonia.Threading;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.Extensions.DependencyInjection;
+using RATracker.Models;
+using RATracker.Overlays;
+using RATracker.WPF.Services;
+
+namespace RATracker.App;
+
+/// <summary>An overlay page for an OBS Browser source: its URL and the source size it is made for.</summary>
+public sealed record OverlayPage(string Name, string Url, string Size);
+
+/// <summary>
+/// The dashboard. It shows what the overlay hub has (the same game, user and focus the OBS pages get), and its
+/// actions go through the hub, so OBS sees them too.
+/// </summary>
+public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
+{
+    // As the control page (wwwroot/index.html) lists them.
+    private static readonly (string Name, string Path, string Size)[] OverlayPages =
+    {
+        ("Alerts", "/alerts.html", "800 × 200"),
+        ("Game Progress", "/progress.html", "600 × 120"),
+        ("Focus", "/focus.html", "1400 × 350"),
+        ("Achievement List", "/achievements.html", "640 × 488"),
+        ("Recent Unlocks", "/recent.html", "450 × 500"),
+        ("User Info", "/user.html", "400 × 200"),
+        ("Related Media", "/media.html", "640 × 480"),
+    };
+
+    private readonly OverlayHub _hub;
+    private readonly Tracker _tracker;
+    private readonly string? _hostError;
+    private readonly SettingsService _settings = SettingsService.Instance;
+    private WebApplication? _host;
+    private UserGameProgress? _progress;
+    private AchievementSet? _selectedSet;
+    private Achievement? _focus;
+    private int _focusIndex = -1;
+    private Achievement? _selectedAchievement;
+    private List<Achievement> _locked = new();
+
+    /// <param name="hub">The overlay host's hub.</param>
+    /// <param name="tracker">The overlay host's tracker, stopped until Start.</param>
+    /// <param name="address">Where the host serves the pages, e.g. http://localhost:4747.</param>
+    /// <param name="hostError">Why the host could not start, shown instead of the hub's status.</param>
+    public MainViewModel(OverlayHub hub, Tracker tracker, string address, string? hostError = null)
+    {
+        _hub = hub;
+        _tracker = tracker;
+        _hostError = hostError;
+        // Environment credentials win, as in the host, and are never saved.
+        Username = EnvironmentCredentials.GetUsername() ?? _settings.Settings.Username;
+        ApiKey = EnvironmentCredentials.GetApiKey() ?? _settings.GetApiKey();
+        Pages = OverlayPages.Select(p => new OverlayPage(p.Name, address.TrimEnd('/') + p.Path, p.Size)).ToList();
+
+        hub.Changed += OnHubChanged;
+        SyncStatus();
+        SyncUser();
+        SyncGame();
+    }
+
+    /// <summary>
+    /// Builds and starts the overlay host in this process, on http://localhost:4747 unless <paramref name="args"/>
+    /// say otherwise with --urls. Its tracker polls only after Start. A taken port is reported in the status,
+    /// not worked around: the URLs in OBS name the port.
+    /// </summary>
+    public static async Task<MainViewModel> StartAsync(string[] args)
+    {
+        WebApplication host = OverlayApp.Build(args);
+        OverlayHub hub = host.Services.GetRequiredService<OverlayHub>();
+        Tracker tracker = host.Services.GetRequiredService<Tracker>();
+        tracker.Stop();
+        MainViewModel dashboard;
+        try
+        {
+            // On the thread pool: BackgroundService starts its loop on the calling thread's context.
+            await Task.Run(() => host.StartAsync());
+            dashboard = new MainViewModel(hub, tracker, host.Urls.First());
+        }
+        catch (IOException e)
+        {
+            dashboard = new MainViewModel(hub, tracker, host.Configuration["urls"] ?? "http://localhost:4747",
+                $"The OBS pages can't be served: {e.Message} Close the program using that port (another RA Tracker?) and restart this one.");
+        }
+        dashboard._host = host;
+        return dashboard;
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        _hub.Changed -= OnHubChanged;
+        if (_host != null)
+        {
+            // OBS keeps /events open, so stop without waiting for those requests to end.
+            using CancellationTokenSource soon = new(TimeSpan.FromSeconds(2));
+            await _host.StopAsync(soon.Token);
+            await _host.DisposeAsync();
+        }
+        _settings.Flush();
+    }
+
+    // The hub changes on the tracker's thread (or a web request's); the dashboard follows on the UI thread,
+    // reading the hub's state as it is by then.
+    private void OnHubChanged(object? sender, string type) => Dispatcher.UIThread.Post(() =>
+    {
+        switch (type)
+        {
+            case "status": SyncStatus(); break;
+            case "user": SyncUser(); break;
+            case "game": SyncGame(); break;
+            case "focus": SyncFocus(); break;
+        }
+    });
+
+    // ---- Login bar and status strip ---------------------------------------------------------------------------
+
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(StartCommand))]
+    private string _username = "";
+
+    /// <summary>The Web API key, saved encrypted (the OS keychain holds the key to it) when Start is pressed.</summary>
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(StartCommand))]
+    private string _apiKey = "";
+
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(StartCommand), nameof(StopCommand))]
+    private bool _isPolling;
+
+    /// <summary>The tracker's status; red (<see cref="StatusFailed"/>) when the last poll failed.</summary>
+    [ObservableProperty]
+    private string _status = "";
+
+    [ObservableProperty]
+    private bool _statusFailed;
+
+    private bool CanStart => !IsPolling && _hostError == null && !string.IsNullOrWhiteSpace(Username) && !string.IsNullOrWhiteSpace(ApiKey);
+
+    [RelayCommand(CanExecute = nameof(CanStart))]
+    private void Start()
+    {
+        // Saved where the tracker reads them. It takes environment credentials first, which are never saved.
+        if (EnvironmentCredentials.GetUsername() == null)
+        {
+            _settings.Settings.Username = Username.Trim();
+        }
+        if (EnvironmentCredentials.GetApiKey() == null)
+        {
+            _settings.SetApiKey(ApiKey.Trim());
+        }
+        _settings.SaveSettings();
+        _tracker.Start();
+        IsPolling = true;
+    }
+
+    [RelayCommand(CanExecute = nameof(IsPolling))]
+    private void Stop()
+    {
+        _tracker.Stop();
+        IsPolling = false;
+    }
+
+    private void SyncStatus()
+    {
+        Status = _hostError ?? _hub.Status;
+        StatusFailed = _hostError != null || _hub.PollFailed;
+    }
+
+    // ---- User profile -----------------------------------------------------------------------------------------
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(UserRank), nameof(UserPoints), nameof(UserTruePoints))]
+    private UserSummary? _user;
+
+    public string UserRank => User is { Rank: > 0 } user ? "#" + user.Rank : "No Rank";
+
+    public string UserPoints => (User?.TotalPoints ?? 0).ToString("N0");
+
+    public string UserTruePoints => $"({User?.TotalTruePoints ?? 0:N0})";
+
+    private void SyncUser() => User = _hub.User;
+
+    // ---- Game card and achievement list -----------------------------------------------------------------------
+
+    /// <summary>The game on show, as the core models it: its sets, each in display order.</summary>
+    public GameInfo? Game { get; private set; }
+
+    public string GameTitle => Game?.Title ?? "No game loaded";
+
+    public IReadOnlyList<AchievementSet> Sets { get; private set; } = Array.Empty<AchievementSet>();
+
+    /// <summary>The set picker is shown for a game with more than one set.</summary>
+    public bool HasMultipleSets => Sets.Count > 1;
+
+    /// <summary>
+    /// The set on show. Picking one remembers it for this game and focuses its first locked achievement,
+    /// on OBS too, as the WPF app does.
+    /// </summary>
+    public AchievementSet? SelectedSet
+    {
+        get => _selectedSet;
+        set
+        {
+            // The picker sends null while its list is replaced.
+            if (value == null || value == _selectedSet)
+            {
+                return;
+            }
+            ShowSet(value);
+            SaveSet();
+            Preview(Locked.FirstOrDefault());
+            Push(_focus);
+        }
+    }
+
+    /// <summary>A subset's own badge when one is picked, else the game's.</summary>
+    public string? GameBadge => SelectedSet is { IsCore: false, BadgeUrl.Length: > 0 } set ? set.BadgeUrl : Game?.BadgeUri;
+
+    /// <summary>The set's locked achievements in display order: what Prev and Next browse.</summary>
+    public IReadOnlyList<Achievement> Locked => _locked;
+
+    /// <summary>The set's achievements: the locked ones in display order, then the unlocked ones, newest first.</summary>
+    public IReadOnlyList<Achievement> Achievements { get; private set; } = Array.Empty<Achievement>();
+
+    public int Earned => Achievements.Count - Locked.Count;
+
+    public int Total => Achievements.Count;
+
+    public double Percent => Total == 0 ? 0 : 100.0 * Earned / Total;
+
+    public bool IsMastered => Total > 0 && Earned == Total;
+
+    public string ProgressText => IsMastered ? "MASTERED!" : $"{Percent:F1}%";
+
+    public string CountText => $"{Earned} / {Total} achievements";
+
+    /// <summary>
+    /// The highlighted row of the achievement list: the focus. Clicking a locked achievement focuses it, on OBS too.
+    /// </summary>
+    public Achievement? SelectedAchievement
+    {
+        get => _selectedAchievement;
+        set
+        {
+            if (Equals(value, _selectedAchievement))
+            {
+                return;
+            }
+            _selectedAchievement = value;
+            OnPropertyChanged();
+            if (value is { DateEarned: null })
+            {
+                Preview(value);
+                Push(value);
+            }
+            else if (value != null)
+            {
+                // An unlocked one can't be the focus; keep the focus highlighted.
+                Dispatcher.UIThread.Post(() => SelectRow(_hub.Focus));
+            }
+        }
+    }
+
+    // Every poll publishes the game; only a new game or new progress (an unlock) changes it.
+    private void SyncGame()
+    {
+        UserGameProgress? progress = _hub.Game;
+        if (progress == _progress)
+        {
+            return;
+        }
+        _progress = progress;
+        GameInfo? game = progress == null ? null : AchievementTrackingService.CreateGameInfoFromProgress(progress);
+        bool newGame = game?.Id != Game?.Id;
+        long? setId = SelectedSet?.Id;
+        Achievement? browsed = _focus;
+
+        Game = game;
+        Sets = game?.AchievementSets ?? new List<AchievementSet>();
+        OnPropertyChanged(nameof(Game));
+        OnPropertyChanged(nameof(GameTitle));
+        OnPropertyChanged(nameof(Sets));
+        OnPropertyChanged(nameof(HasMultipleSets));
+        AchievementSet? set = newGame ? SavedSet() : Sets.FirstOrDefault(s => s.Id == setId);
+        ShowSet(set ?? game?.CoreSet ?? Sets.FirstOrDefault());
+
+        if (newGame)
+        {
+            // As the WPF app does for a new game: remember it, and focus the first locked achievement of the set
+            // on show (the saved one, else the core set).
+            SaveSet();
+            Preview(Locked.FirstOrDefault());
+            Push(_focus);
+        }
+        else if (Locked.FirstOrDefault(a => a.Equals(browsed)) is { } stillLocked)
+        {
+            Preview(stillLocked);
+        }
+        else
+        {
+            SyncFocus();
+        }
+    }
+
+    private void ShowSet(AchievementSet? set)
+    {
+        _selectedSet = set;
+        List<Achievement> all = set?.Achievements ?? Game?.Achievements ?? new List<Achievement>();
+        _locked = all.Where(a => a.DateEarned == null).ToList();
+        Achievements = _locked.Concat(all.Where(a => a.DateEarned != null).OrderByDescending(a => a.DateEarned)).ToList();
+        foreach (string property in new[]
+        {
+            nameof(SelectedSet), nameof(GameBadge), nameof(Locked), nameof(Achievements), nameof(Earned), nameof(Total),
+            nameof(Percent), nameof(IsMastered), nameof(ProgressText), nameof(CountText),
+        })
+        {
+            OnPropertyChanged(property);
+        }
+        SelectRow(_hub.Focus);
+    }
+
+    // Remembered per game, as the WPF app does (SaveSelectedSetToSettings, TryRestoreSavedSetSelection).
+    private void SaveSet()
+    {
+        if (Game == null)
+        {
+            return;
+        }
+        _settings.Settings.LastPlayedGameId = Game.Id;
+        _settings.Settings.LastSelectedSetId = SelectedSet?.Id ?? 0;
+        _settings.Settings.LastSelectedSetName = SelectedSet?.Name ?? "";
+        _settings.ScheduleSave();
+    }
+
+    private AchievementSet? SavedSet()
+    {
+        var saved = _settings.Settings;
+        if (!HasMultipleSets || saved.LastPlayedGameId != Game?.Id)
+        {
+            return null;
+        }
+        return Sets.FirstOrDefault(s => saved.LastSelectedSetId > 0 && s.Id == saved.LastSelectedSetId)
+            ?? Sets.FirstOrDefault(s => saved.LastSelectedSetName.Length > 0 && s.Name.Equals(saved.LastSelectedSetName, StringComparison.OrdinalIgnoreCase));
+    }
+
+    private void SelectRow(Achievement? focus)
+    {
+        _selectedAchievement = Achievements.FirstOrDefault(a => a.Equals(focus));
+        OnPropertyChanged(nameof(SelectedAchievement));
+    }
+
+    // ---- Focus card -------------------------------------------------------------------------------------------
+
+    /// <summary>The achievement on the focus card: the focus, or one browsed to with Prev and Next.</summary>
+    public Achievement? Focus => _focus;
+
+    /// <summary>Where <see cref="Focus"/> is in <see cref="Locked"/>; -1 when it isn't.</summary>
+    public int FocusIndex => _focusIndex;
+
+    public string FocusTitle => _focus?.Title ?? "No achievement selected";
+
+    private bool HasFocus => _focus != null;
+
+    private bool CanGoPrevious => _focusIndex > 0;
+
+    private bool CanGoNext => _focusIndex >= 0 && _focusIndex < Locked.Count - 1;
+
+    /// <summary>Browses back through the set's locked achievements; stops at the first, and leaves OBS alone.</summary>
+    [RelayCommand(CanExecute = nameof(CanGoPrevious))]
+    private void Previous()
+    {
+        if (CanGoPrevious)
+        {
+            Preview(_locked[_focusIndex - 1]);
+        }
+    }
+
+    /// <summary>Browses on; stops at the last, and leaves OBS alone.</summary>
+    [RelayCommand(CanExecute = nameof(CanGoNext))]
+    private void Next()
+    {
+        if (CanGoNext)
+        {
+            Preview(_locked[_focusIndex + 1]);
+        }
+    }
+
+    /// <summary>Makes the achievement on the card the focus, on OBS too.</summary>
+    [RelayCommand(CanExecute = nameof(HasFocus))]
+    private void SetFocus() => Push(_focus);
+
+    private void Preview(Achievement? achievement)
+    {
+        _focus = achievement;
+        _focusIndex = achievement == null ? -1 : _locked.IndexOf(achievement);
+        OnPropertyChanged(nameof(Focus));
+        OnPropertyChanged(nameof(FocusIndex));
+        OnPropertyChanged(nameof(FocusTitle));
+        PreviousCommand.NotifyCanExecuteChanged();
+        NextCommand.NotifyCanExecuteChanged();
+        SetFocusCommand.NotifyCanExecuteChanged();
+    }
+
+    private void Push(Achievement? achievement)
+    {
+        // Already the focus (a new game's first locked one, which the host focuses itself): nothing to send.
+        if (achievement != null && !achievement.Equals(_hub.Focus))
+        {
+            _hub.SetFocus(achievement.Id);
+        }
+    }
+
+    // The focus moved: Set Focus or a click here, the browser control page, a new game, or the refocus after
+    // the focused achievement was unlocked. The card shows it, in its set.
+    private void SyncFocus()
+    {
+        Achievement? focus = _hub.Focus;
+        AchievementSet? home = focus == null ? null : Sets.FirstOrDefault(s => s.Achievements.Contains(focus));
+        if (home != null && home != SelectedSet)
+        {
+            ShowSet(home);
+            SaveSet();
+        }
+        Preview(Locked.FirstOrDefault(a => a.Equals(focus)) ?? focus);
+        SelectRow(focus);
+    }
+
+    // ---- OBS: page URLs, stream labels, test alerts -----------------------------------------------------------
+
+    public IReadOnlyList<OverlayPage> Pages { get; }
+
+    /// <summary>Stream-label text files for OBS Text sources, which the hub writes.</summary>
+    public bool LabelsEnabled
+    {
+        get => _settings.Settings.EnableStreamLabels;
+        set
+        {
+            if (value == LabelsEnabled)
+            {
+                return;
+            }
+            _settings.Settings.EnableStreamLabels = value;
+            _settings.SaveSettings();
+            _hub.EnableLabels(value);
+            OnPropertyChanged();
+        }
+    }
+
+    public string LabelsFolder => StreamLabelService.BasePath;
+
+    [RelayCommand]
+    private void TestUnlock() => _hub.PublishTestUnlock();
+
+    [RelayCommand]
+    private void TestMastery() => _hub.PublishTestMastery();
+}
