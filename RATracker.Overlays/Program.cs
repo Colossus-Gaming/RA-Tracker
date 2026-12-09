@@ -147,8 +147,39 @@ namespace RATracker.Overlays
 
         public OverlayHub() => _labels.IsEnabled = SettingsService.Instance.Settings.EnableStreamLabels;
 
-        public string Status { get; set; } = "Starting";
+        public string Status { get => _status; set => SetStatus(ref _status, value); }
         public string? UserName { get; set; }
+
+        // ---- For the desktop app, which runs this hub in its own process ----------------------------------
+
+        private string _status = "Starting";
+        private bool _pollFailed;
+
+        /// <summary>
+        /// Raised, on the thread that made the change, with the event type: "status" when <see cref="Status"/>
+        /// or <see cref="PollFailed"/> changes, and the type of everything published ("game", "user", "focus",
+        /// "unlock", "mastery"). Read the new state from the properties below.
+        /// </summary>
+        public event EventHandler<string>? Changed;
+
+        /// <summary>Whether the last poll failed (a refused key, RetroAchievements down).</summary>
+        public bool PollFailed { get => _pollFailed; set => SetStatus(ref _pollFailed, value); }
+
+        /// <summary>The game as last published; null before the first poll finds one.</summary>
+        public UserGameProgress? Game => _game;
+
+        public UserSummary? User => _user;
+
+        private void SetStatus<T>(ref T field, T value)
+        {
+            if (!EqualityComparer<T>.Default.Equals(field, value))
+            {
+                field = value;
+                Changed?.Invoke(this, "status");
+            }
+        }
+
+        // ----------------------------------------------------------------------------------------------------
 
         public ChannelReader<string> Subscribe(CancellationToken cancellationToken)
         {
@@ -186,6 +217,7 @@ namespace RATracker.Overlays
                     client.Writer.TryWrite(message);
                 }
             }
+            Changed?.Invoke(this, type);
         }
 
         public void PublishGame(UserGameProgress? game)
@@ -380,21 +412,68 @@ namespace RATracker.Overlays
             TimeSpan.FromSeconds(int.TryParse(Environment.GetEnvironmentVariable("RATRACKER_POLL_SECONDS"), out int seconds) && seconds > 0 ? seconds : 30);
 
         /// <summary>Starts over with the saved credentials (after they change).</summary>
-        public void Restart() => _run?.Cancel();
+        public void Restart() => Switch(null);
+
+        // ---- Start and Stop, for the desktop app ----------------------------------------------------------
+
+        private readonly object _switch = new();
+        private bool _enabled = true;
+
+        /// <summary>
+        /// Polls again after <see cref="Stop"/>, starting over with the saved credentials. The standalone host
+        /// polls from the start; the desktop app stops the tracker before starting the host and starts it when
+        /// the user presses Start.
+        /// </summary>
+        public void Start() => Switch(true);
+
+        /// <summary>Stops polling until <see cref="Start"/>. The hub keeps the last game, user and focus.</summary>
+        public void Stop() => Switch(false);
+
+        // CancelAsync: the tracker starts over on the thread pool, never on the caller's (the app's UI) thread.
+        private void Switch(bool? enabled)
+        {
+            lock (_switch)
+            {
+                _enabled = enabled ?? _enabled;
+                _run?.CancelAsync();
+            }
+        }
 
         protected override async Task ExecuteAsync(CancellationToken stoppingToken)
         {
             while (!stoppingToken.IsCancellationRequested)
             {
-                using CancellationTokenSource run = CancellationTokenSource.CreateLinkedTokenSource(stoppingToken);
-                _run = run;
+                CancellationTokenSource run = CancellationTokenSource.CreateLinkedTokenSource(stoppingToken);
+                bool enabled;
+                lock (_switch)
+                {
+                    _run = run;
+                    enabled = _enabled;
+                }
                 try
                 {
-                    await RunAsync(run.Token);
+                    if (enabled)
+                    {
+                        await RunAsync(run.Token);
+                    }
+                    else
+                    {
+                        _hub.PollFailed = false;
+                        _hub.Status = "Stopped.";
+                        await Task.Delay(Timeout.Infinite, run.Token);
+                    }
                 }
                 catch (OperationCanceledException) when (!stoppingToken.IsCancellationRequested)
                 {
-                    // Restart() with new credentials.
+                    // Restart() with new credentials, or Start() or Stop().
+                }
+                finally
+                {
+                    lock (_switch)
+                    {
+                        _run = null;
+                    }
+                    run.Dispose();
                 }
             }
         }
@@ -434,6 +513,7 @@ namespace RATracker.Overlays
                     // A failed poll (a refused key, RA down) comes back in the result, not as an exception.
                     // Once polls work again the status goes back to the tracker's own.
                     PollingResult result = await tracking.PollAsync(cancellationToken);
+                    _hub.PollFailed = !result.Success;
                     _hub.Status = result.Success
                         ? result.ErrorMessage ?? pollingStatus ?? _hub.Status
                         : "RetroAchievements error: " + result.ErrorMessage;
@@ -445,6 +525,7 @@ namespace RATracker.Overlays
                 }
                 catch (Exception e) when (e is not OperationCanceledException)
                 {
+                    _hub.PollFailed = true;
                     _hub.Status = "RetroAchievements error: " + e.Message;
                 }
             }
