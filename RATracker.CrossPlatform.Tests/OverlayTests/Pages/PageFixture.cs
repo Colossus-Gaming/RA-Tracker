@@ -9,7 +9,7 @@ namespace RATracker.Tests.OverlayTests.Pages;
 
 /// <summary>
 /// Overlay pages in headless Chromium (OBS's Browser source is Chromium) against the whole app on a real port:
-/// one host and one browser per fixture, a new context and page per test. RetroAchievements media gets a PNG
+/// one host (or one per test) and one browser per fixture, a new context and page per test, in the fixture's language. RetroAchievements media gets a PNG
 /// made here; any other request off the host, a dialog or an uncaught page error fails the test.
 /// </summary>
 public abstract class PageFixture
@@ -17,11 +17,16 @@ public abstract class PageFixture
     /// <summary>A title that runs script if a page ever puts text into its HTML.</summary>
     protected const string Evil = "<img src=x onerror=alert(1)>";
 
+    /// <summary>What a page shows for a missing or broken value. It must never reach the stream.</summary>
+    protected static readonly Regex Placeholder = new(@"NaN|Infinity|Invalid Date|undefined|null");
+
     /// <summary>What media.retroachievements.org serves: an 8 x 8 PNG.</summary>
     protected static readonly byte[] Picture = Png(8, 8);
 
     private readonly int _width;
     private readonly int _height;
+    private readonly string _locale;
+    private readonly bool _hostPerTest;
     private readonly List<string> _problems = new();
     private IPlaywright? _playwright;
     private IBrowser? _browser;
@@ -29,10 +34,14 @@ public abstract class PageFixture
 
     /// <param name="width">The page's OBS source width.</param>
     /// <param name="height">The page's OBS source height.</param>
-    protected PageFixture(int width, int height)
+    /// <param name="locale">The browser's language, which the pages' numbers and dates follow.</param>
+    /// <param name="hostPerTest">A new host for each test, so each starts before any game, user or focus.</param>
+    protected PageFixture(int width, int height, string locale = "en-US", bool hostPerTest = false)
     {
         _width = width;
         _height = height;
+        _locale = locale;
+        _hostPerTest = hostPerTest;
     }
 
     protected LiveHost Host => _host!;
@@ -61,7 +70,7 @@ public abstract class PageFixture
             }
             Assert.Ignore(install);
         }
-        _host = await LiveHost.StartAsync();
+        if (!_hostPerTest) _host = await LiveHost.StartAsync();
     }
 
     [OneTimeTearDown]
@@ -76,10 +85,11 @@ public abstract class PageFixture
     public async Task OpenContext()
     {
         _problems.Clear();
+        if (_hostPerTest) _host = await LiveHost.StartAsync();
         Context = await _browser!.NewContextAsync(new()
         {
             ViewportSize = new() { Width = _width, Height = _height },
-            Locale = "en-US",
+            Locale = _locale,
             // Away from UTC, so a time read as local instead of UTC shows.
             TimezoneId = "Asia/Tokyo",
         });
@@ -97,6 +107,11 @@ public abstract class PageFixture
     public async Task CloseContext()
     {
         await Context.CloseAsync();
+        if (_hostPerTest)
+        {
+            await _host!.DisposeAsync();
+            _host = null;
+        }
         lock (_problems)
         {
             Assert.That(_problems, Is.Empty, "the page went off the host, opened a dialog or threw");
@@ -182,7 +197,19 @@ public abstract class PageFixture
             Clip = new() { X = box.X, Y = box.Y, Width = box.Width, Height = box.Height },
             Animations = ScreenshotAnimations.Disabled,
         });
-        return await element.Page.EvaluateAsync<bool>(@"async src => {
+        return await PixelsAsync(element.Page, png, "flat");
+    }
+
+    /// <summary>Whether the page draws nothing at all: every pixel see-through, as OBS gets it.</summary>
+    protected static async Task<bool> IsClearAsync(IPage page)
+    {
+        byte[] png = await page.ScreenshotAsync(new() { OmitBackground = true, Animations = ScreenshotAnimations.Disabled });
+        return await PixelsAsync(page, png, "clear");
+    }
+
+    // Decodes the PNG in the page: "flat" if every pixel is the first one's colour, "clear" if every one is see-through.
+    private static Task<bool> PixelsAsync(IPage page, byte[] png, string test) =>
+        page.EvaluateAsync<bool>(@"async ([src, test]) => {
             const img = new Image();
             img.src = src;
             await img.decode();
@@ -190,9 +217,15 @@ public abstract class PageFixture
             const context = canvas.getContext('2d');
             context.drawImage(img, 0, 0);
             const pixels = context.getImageData(0, 0, img.width, img.height).data;
-            return pixels.every((value, i) => value === pixels[i % 4]);
-        }", "data:image/png;base64," + Convert.ToBase64String(png));
-    }
+            return test === 'flat' ? pixels.every((value, i) => value === pixels[i % 4]) : pixels.every((value, i) => i % 4 !== 3 || value === 0);
+        }", new[] { "data:image/png;base64," + Convert.ToBase64String(png), test });
+
+    /// <summary>The page's text, hidden parts included (they show once data arrives), scripts left out.</summary>
+    protected static Task<string> TextAsync(IPage page) => page.EvaluateAsync<string>(@"() => {
+        const body = document.body.cloneNode(true);
+        body.querySelectorAll('script, style').forEach(e => e.remove());
+        return body.textContent;
+    }");
 
     /// <summary>A solid blue PNG of the given size, so the pages get real pictures without the network.</summary>
     protected static byte[] Png(int width, int height)

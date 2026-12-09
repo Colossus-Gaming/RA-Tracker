@@ -45,6 +45,20 @@ public class UserInfoPageTests : PageFixture
         await ExpectRowsAsync("#1,234,567", "0", "0", "0.00");
     }
 
+    // The app carries an unranked user's missing rank as 0; the stream label says "No Rank" (StreamLabelService).
+    [Test]
+    public async Task User_Unranked_ShowsNoRank()
+    {
+        UserSummary unranked = SampleData.User();
+        unranked.Rank = 0;
+        Hub.PublishUser(unranked);
+
+        await OpenAsync("user.html");
+
+        await ExpectRowsAsync("No Rank", "12,345", "23,456", "1.90");
+        await ShotAsync();
+    }
+
     [TestCase("rank")]
     [TestCase("points")]
     [TestCase("truePoints")]
