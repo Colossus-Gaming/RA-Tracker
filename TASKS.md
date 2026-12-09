@@ -305,6 +305,25 @@ Investigated RAWeb source ([`app/Api/RouteServiceProvider.php`](https://github.c
 | Tests at the layout manager's level | done | `../RATracker.CrossPlatform.Tests/` | 2026-12-09: fake RetroAchievements (WireMock.Net, v1 + v2) with 16 end-to-end tests of the host; 112 Playwright tests of the 7 pages and the control page on all three OSes; an on-demand OBS Browser-source test (passed against a private OBS 32.1.2: all 7 pages drawn, images loaded, see-through); stream-label and key-storage tests. They found 6 bugs, all fixed: the focus never moved to the next/previous achievement and a mastered game kept its focus (CurrentProgress updated after the unlock events, also in the WPF app); subset achievements out of display order; a refused key looked like an account with no games; `/status` hid failed polls; Chromium's broken-image icon on stream; the German-locale ratio. Mutation checks: 24 of 24 changes to the new key-storage, focus, label and polling code fail a test (the key-storage ones run on Linux). |
 | Tested on a real Mac in OBS | blocked | — | No Mac here; the #45 author was asked to test. |
 
+### STORY-014: Cross-Platform Desktop App (Avalonia)
+
+> As a user, I want the tracker's dashboard on macOS and Linux as well as Windows, so I can stream from any of them with the same app.
+
+**Status:** in-progress
+**Created:** 2026-12-09
+
+| Task | Status | Code | Attempts |
+|------|--------|------|----------|
+| Part 1: dashboard with the overlay host inside | done | `../RATracker.App/`, `../RATracker.Overlays/Program.cs` | 2026-12-09: Avalonia 12.2.1 + CommunityToolkit.Mvvm. The app starts the host (`OverlayApp.Build`, port 4747, `--urls`; a taken port is reported, not swapped) and stops it on exit; the tracker polls only after Start. The hub got a `Changed` event, `PollFailed`, `Game`/`User`, and the tracker `Start`/`Stop`. Login bar (key masked, saved on Start, environment wins), status strip (red on a failed poll), profile, game card with the set picker for multi-set games (remembered per game), a new achievement list for the chosen set (click a locked one to focus it), focus card (Prev/Next browse without wrapping or pushing, Set Focus pushes, a set change pushes its first locked one), page URLs with Copy, stream-labels switch + folder, test alerts. No overlay windows: OBS uses the Browser-source pages. |
+| Part 1 tests | done | `../RATracker.App.Tests/`, `../.github/workflows/ci.yml` | 2026-12-09: NUnit 4.5.1 + Avalonia.Headless.NUnit. 24 view-model tests (the WPF focus-navigation and multi-set intents, and more) and 6 end-to-end tests of the real window, headless, against FakeRa and an in-process host on a free port (sign in, Start, pick a set, click an achievement, the focus on `/events`; Stop counted at the fake; a refused key in red; the labels switch; Copy). Windows CI runs them with the solution, the cross-platform job on macOS and Linux. |
+| Password sign-in (web view) | backlog | — | |
+| Overlay settings pages, live settings to OBS | backlog | — | |
+| Custom alert videos, alert layout editor, subset test alerts | backlog | — | Custom videos also listed under STORY-013. |
+| Refocus setting (next / previous / first; no Random) | backlog | — | The host reads the saved setting; the app has no way to change it yet. |
+| Language picker | backlog | — | The dashboard's text is English until then. |
+| Auto start, updates, guide view | backlog | — | |
+| Packaging: Windows installer, signed macOS .app, Linux build | backlog | — | Replaces the WPF release once the app has the WPF app's features. |
+
 ---
 
 ## Backlog

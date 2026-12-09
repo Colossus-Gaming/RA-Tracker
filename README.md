@@ -79,6 +79,10 @@ dotnet run --project "Retro Achievement Tracker.WPF/Retro Achievement Tracker.WP
     after a build with `pwsh RATracker.CrossPlatform.Tests/bin/Debug/net8.0/playwright.ps1 install chromium`.
     Without it those tests are skipped locally; CI sets `RATRACKER_EXPECT_BROWSER=1`, which fails them instead.
     Screenshots land in `bin/Debug/net8.0/playwright/` (CI uploads them as `page-screenshots-<OS>`).
+- `RATracker.App.Tests`: the desktop app (below), also on all three OSes. Its view model, and its real window
+  rendered headless (Avalonia.Headless, no display needed) and driven with the mouse and keyboard against the
+  fake RetroAchievements and an in-process overlay host. Pictures come from a loopback server. Renders of the
+  window land in `bin/Debug/net8.0/screenshots/`.
 - An OBS check runs only on demand: point `RAT_OBS_URL` (and `RAT_OBS_PASSWORD`) at an obs-websocket 5
   server that may get a scene added, then `dotnet test RATracker.CrossPlatform.Tests --filter Category=Obs`.
   It loads each page as a Browser source over a green backdrop and checks it is drawn and see-through. It
@@ -115,12 +119,35 @@ key at all.
 Settings, crash logs and stream-label text files live in `%APPDATA%\RATracker` on Windows and
 `~/.config/RATracker` on macOS and Linux.
 
+## Desktop app (preview): Windows, macOS and Linux
+
+`RATracker.App` is the start of the Avalonia app that will replace the WPF one on every platform. It runs the
+OBS Browser Source host above inside its own process, so the dashboard and the overlays share one tracker:
+what you do on the dashboard (Set Focus, picking a set, the test alerts) shows in OBS.
+
+```sh
+dotnet run --project RATracker.App
+dotnet run --project RATracker.App -- --urls http://localhost:5000   # another port for the overlay pages
+```
+
+Enter your username and Web API key and press Start; Stop stops polling. The dashboard shows your profile,
+the game with its sets (a picker for games with subsets), the chosen set's achievements (click a locked one
+to focus it), the focus with Prev/Next to browse and Set Focus to send it, and each overlay page's URL with a
+Copy button for an OBS Browser source. The overlay pages are served on <http://localhost:4747> while it
+runs; if that port is taken the status line says so. Credentials, settings and stream labels are the same as
+for `RATracker.Overlays`.
+
+Not there yet: password sign-in, the overlay settings pages, custom alert videos, the language picker,
+auto start, updates and installers (see STORY-014 in [TASKS.md](TASKS.md)).
+
 ## Repository Layout
 
 - `Retro Achievement Tracker.WPF/`: WPF app source
 - `RATracker.Overlays/`: cross-platform host serving the overlays as OBS Browser Source pages
+- `RATracker.App/`: cross-platform desktop app (Avalonia) with the overlay host inside
 - `Retro Achievement Tracker.Tests/`: NUnit tests that need WPF (view models, converters, UI automation)
 - `RATracker.CrossPlatform.Tests/`: NUnit tests for the core and the overlay host, run on Windows, macOS and Linux
+- `RATracker.App.Tests/`: NUnit tests for the desktop app, its window rendered headless, on all three OSes
 - `installer/`: Inno Setup wizard that wraps the Velopack installer
 - `.github/workflows/`: CI and release automation
 - `docs/`: guides, plans, and historical notes
