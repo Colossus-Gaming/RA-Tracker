@@ -13,8 +13,6 @@ namespace RATracker.WPF.Services;
 /// </summary>
 public class SettingsService
 {
-    private static readonly Lazy<SettingsService> _instance = new(() => new SettingsService(DataDirectory));
-    
     private readonly string _settingsDirectory;
     private readonly string _settingsFilePath;
     private readonly JsonSerializerOptions _jsonOptions;
@@ -37,6 +35,8 @@ public class SettingsService
     public static string DataDirectory { get; } = Environment.GetEnvironmentVariable("RATRACKER_DATA_DIR") is { Length: > 0 } dir
         ? dir
         : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "RATracker");
+
+    private static readonly Lazy<SettingsService> _instance = new(() => new SettingsService(DataDirectory));
 
     /// <summary>
     /// Loads the settings.json in <paramref name="directory"/>. The app uses <see cref="Instance"/>; the tests load
