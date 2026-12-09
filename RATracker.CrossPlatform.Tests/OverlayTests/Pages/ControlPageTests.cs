@@ -56,6 +56,9 @@ public class ControlPageTests : PageFixture
     public async Task ForgetTheAccountAndLabels()
     {
         SettingsService settings = SettingsService.Instance;
+        settings.Settings.EnableStreamLabels = false;
+        Hub.EnableLabels(false);
+        CredentialProtection.Current = _protector;
         if (settings.Settings.Username != "" || settings.Settings.EncryptedApiKey != "")
         {
             settings.Settings.Username = "";
@@ -70,9 +73,6 @@ public class ControlPageTests : PageFixture
             }
             Assert.That(Hub.Status, Does.StartWith("Enter your"), "the tracker went back to waiting for credentials");
         }
-        CredentialProtection.Current = _protector;
-        settings.Settings.EnableStreamLabels = false;
-        Hub.EnableLabels(false);
     }
 
     [Test]
