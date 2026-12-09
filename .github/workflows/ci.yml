@@ -32,12 +32,19 @@ jobs:
       - name: Build (Release)
         run: dotnet build "Retro Achievement Tracker.sln" -c Release --no-restore
 
+      # The overlay page tests load every page in headless Chromium (OBS's Browser source is Chromium).
+      - name: Install Chromium for the page tests
+        run: pwsh RATracker.CrossPlatform.Tests/bin/Release/net8.0/playwright.ps1 install chromium
+
       # The Integration category drives the real app through UI Automation against the live
       # RetroAchievements API using the developer's saved credentials. There is no settings.json or
       # API key on a runner, so those are excluded here and are expected to be run locally.
       # Runs both test projects: the WPF tests and the cross-platform ones (also run on macOS and
       # Linux below). LogFilePrefix, not LogFileName, so the two projects' results don't overwrite.
+      # RATRACKER_EXPECT_BROWSER makes the page tests fail rather than skip if Chromium is missing.
       - name: Unit tests
+        env:
+          RATRACKER_EXPECT_BROWSER: '1'
         run: >
           dotnet test "Retro Achievement Tracker.sln"
           -c Release --no-build
@@ -50,6 +57,14 @@ jobs:
         with:
           name: test-results
           path: '**/TestResults/*.trx'
+          if-no-files-found: ignore
+
+      - name: Upload page screenshots
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: page-screenshots-Windows
+          path: RATracker.CrossPlatform.Tests/bin/Release/net8.0/playwright/
           if-no-files-found: ignore
 
       # A Release build must not contain the developer tooling (see the DEV_TOOLS block in the
@@ -100,13 +115,22 @@ jobs:
         if: runner.os == 'Linux'
         run: sudo apt-get update -q && sudo apt-get install -yq gnome-keyring libsecret-tools dbus-x11
 
+      - name: Build the tests
+        run: dotnet build RATracker.CrossPlatform.Tests/RATracker.CrossPlatform.Tests.csproj -c Release
+
+      # --with-deps adds the system libraries headless Chromium needs on Linux.
+      - name: Install Chromium for the page tests
+        run: pwsh RATracker.CrossPlatform.Tests/bin/Release/net8.0/playwright.ps1 install --with-deps chromium
+
       # RATRACKER_EXPECT_KEYSTORE makes the keystore test fail rather than skip if the app falls back
-      # to the key file. On Linux the tests run inside a D-Bus session with an unlocked keyring.
+      # to the key file, and RATRACKER_EXPECT_BROWSER the page tests if Chromium is missing. On Linux
+      # the tests run inside a D-Bus session with an unlocked keyring.
       - name: Cross-platform tests
         env:
           RATRACKER_EXPECT_KEYSTORE: '1'
+          RATRACKER_EXPECT_BROWSER: '1'
         run: |
-          tests='dotnet test RATracker.CrossPlatform.Tests/RATracker.CrossPlatform.Tests.csproj -c Release --logger "trx;LogFilePrefix=test-results"'
+          tests='dotnet test RATracker.CrossPlatform.Tests/RATracker.CrossPlatform.Tests.csproj -c Release --no-build --logger "trx;LogFilePrefix=test-results"'
           if [ "$RUNNER_OS" = Linux ]; then
             dbus-run-session -- sh -c "printf ci | gnome-keyring-daemon --unlock --components=secrets > /dev/null && $tests"
           else
@@ -119,6 +143,14 @@ jobs:
         with:
           name: test-results-${{ runner.os }}
           path: '**/TestResults/*.trx'
+          if-no-files-found: ignore
+
+      - name: Upload page screenshots
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: page-screenshots-${{ runner.os }}
+          path: RATracker.CrossPlatform.Tests/bin/Release/net8.0/playwright/
           if-no-files-found: ignore
 
       - name: Publish
