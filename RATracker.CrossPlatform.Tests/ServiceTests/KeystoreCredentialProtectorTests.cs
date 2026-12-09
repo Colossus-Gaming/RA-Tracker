@@ -49,6 +49,20 @@ public class KeystoreCredentialProtectorTests
     }
 
     /// <summary>
+    /// The format byte isn't covered by the tag, so only the check stops a value written in another
+    /// format (a later version) from being read as this one.
+    /// </summary>
+    [Test]
+    public void Unprotect_AnotherFormatVersion_IsRefused()
+    {
+        KeystoreCredentialProtector protector = NewProtector();
+        byte[] blob = Convert.FromBase64String(protector.Protect("secret-api-key"));
+        blob[0] = 2;
+
+        Assert.That(() => protector.Unprotect(Convert.ToBase64String(blob)), Throws.InstanceOf<CryptographicException>());
+    }
+
+    /// <summary>
     /// Where CI provides a keychain (macOS) or an unlocked keyring (Linux), the app must actually
     /// use it rather than quietly falling back to the key file.
     /// </summary>
@@ -135,6 +149,7 @@ public class KeystoreKeyBootstrapTests
         Assert.Multiple(() =>
         {
             Assert.That(first.InKeystore, Is.False);
+            Assert.That(second.InKeystore, Is.False, "a reused key file is still only a file");
             Assert.That(second.Key, Is.EqualTo(first.Key), "the key file must be reused, or saved secrets are lost");
             Assert.That(File.GetUnixFileMode(KeyFile), Is.EqualTo(UnixFileMode.UserRead | UnixFileMode.UserWrite));
         });
