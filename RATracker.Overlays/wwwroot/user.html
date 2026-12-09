@@ -41,7 +41,7 @@
   listen({
     user: u => {
       $('box').style.display = 'flex';
-      set('rank', '#' + u.rank.toLocaleString());
+      set('rank', u.rank > 0 ? '#' + u.rank.toLocaleString() : 'No Rank'); // 0: unranked, as the stream label says
       set('points', u.points.toLocaleString());
       set('truePoints', u.truePoints.toLocaleString());
       set('ratio', (u.points ? u.truePoints / u.points : 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
