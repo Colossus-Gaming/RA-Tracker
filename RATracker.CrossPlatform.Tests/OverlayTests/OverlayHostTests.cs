@@ -185,7 +185,7 @@ public class OverlayHostTests
     [Test]
     public async Task TheOverlayPages_AreServed()
     {
-        foreach (string page in new[] { "/", "/alerts.html", "/progress.html", "/overlay.js", "/overlay.css" })
+        foreach (string page in new[] { "/", "/alerts.html", "/progress.html", "/focus.html", "/achievements.html", "/recent.html", "/user.html", "/media.html", "/overlay.js", "/overlay.css" })
         {
             Assert.That((await _client.GetAsync(page)).StatusCode, Is.EqualTo(HttpStatusCode.OK), page);
         }

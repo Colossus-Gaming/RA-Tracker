@@ -84,8 +84,11 @@ transparent, and OBS shows them the same on every platform.
 2. Open <http://localhost:4747>, enter your username and Web API key, and copy the overlay URLs into
    Browser sources. The page also has Test unlock and Test mastery buttons.
 
-It listens on this computer only (`--urls http://localhost:5000` picks another port). Alerts and Game
-Progress are there so far. The API key is saved encrypted, with the key kept in the macOS Keychain or
+It listens on this computer only (`--urls http://localhost:5000` picks another port). All seven overlays
+are there: Alerts, Game Progress, Focus (pick the achievement on the page), Achievement List, Recent
+Unlocks, User Info and Related Media; the page lists each one's OBS size and URL options.
+
+The API key is saved encrypted, with the key kept in the macOS Keychain or
 the Linux keyring (GNOME Keyring or KWallet). On a Linux desktop without a keyring it falls back to a
 key file only you can read; the `RA_USERNAME` and `RA_API_KEY` environment variables avoid saving the
 key at all.
