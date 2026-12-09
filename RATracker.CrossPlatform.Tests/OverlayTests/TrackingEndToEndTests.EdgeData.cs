@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -11,6 +12,22 @@ namespace RATracker.Tests.OverlayTests;
 public partial class TrackingEndToEndTests
 {
     private static readonly string Labels = Path.Combine(TestEnvironment.DataDirectory, "stream-labels");
+
+    // The app rewrites the user and game labels every poll, and a write holds the file: a read that meets one
+    // tries again.
+    private static string ReadLabel(string path)
+    {
+        for (Stopwatch clock = Stopwatch.StartNew(); ; Thread.Yield())
+        {
+            try
+            {
+                return File.ReadAllText(path);
+            }
+            catch (IOException) when (clock.Elapsed < TimeSpan.FromSeconds(5) && File.Exists(path))
+            {
+            }
+        }
+    }
 
     // v2 pages hold 100 at most (docs/v2/README.md). 225 achievements are three pages of /v2/achievements;
     // 101 unlocks in each set are two pages of player-achievements, by game and by set.
@@ -65,8 +82,8 @@ public partial class TrackingEndToEndTests
 
         Assert.That((await http.PostAsJsonAsync("labels", new { enabled = true })).StatusCode, Is.EqualTo(HttpStatusCode.OK));
 
-        Assert.That(File.ReadAllText(Path.Combine(Labels, "user-info", "rank.txt")), Is.EqualTo("No Rank"));
-        Assert.That(File.ReadAllText(Path.Combine(Labels, "user-info", "points.txt")), Is.EqualTo(_ra.Points.ToString()));
+        Assert.That(ReadLabel(Path.Combine(Labels, "user-info", "rank.txt")), Is.EqualTo("No Rank"));
+        Assert.That(ReadLabel(Path.Combine(Labels, "user-info", "points.txt")), Is.EqualTo(_ra.Points.ToString()));
     }
 
     // A game whose set has no published achievements yet. RetroAchievements still lists it as played.
@@ -74,6 +91,7 @@ public partial class TrackingEndToEndTests
     public async Task AGameWithNoAchievements_IsPublished_AtZeroPercent_WithNothingToFocus()
     {
         _ra.AddGame(1, "No Set Yet", 0);
+        if (Directory.Exists(Labels)) Directory.Delete(Labels, recursive: true); // only this run's labels
         await using LiveHost host = await StartAsync();
         await using EventStream events = await EventStream.OpenAsync(host.Address);
         using HttpClient http = new() { BaseAddress = host.Address };
@@ -93,12 +111,12 @@ public partial class TrackingEndToEndTests
         Assert.Multiple(() =>
         {
             string info = Path.Combine(Labels, "game-info");
-            Assert.That(File.ReadAllText(Path.Combine(info, "title.txt")), Is.EqualTo("No Set Yet"));
-            Assert.That(File.ReadAllText(Path.Combine(info, "achievements.txt")), Is.EqualTo("0 / 0"));
-            Assert.That(File.ReadAllText(Path.Combine(info, "completed.txt")), Is.EqualTo("0.00 %"));
-            Assert.That(File.ReadAllText(Path.Combine(info, "ratio.txt")), Is.EqualTo("0.00"));
-            Assert.That(File.ReadAllText(Path.Combine(Labels, "focus", "title.txt")), Is.Empty);
-            Assert.That(Directory.EnumerateFiles(Labels, "*.txt", SearchOption.AllDirectories).Select(File.ReadAllText),
+            Assert.That(ReadLabel(Path.Combine(info, "title.txt")), Is.EqualTo("No Set Yet"));
+            Assert.That(ReadLabel(Path.Combine(info, "achievements.txt")), Is.EqualTo("0 / 0"));
+            Assert.That(ReadLabel(Path.Combine(info, "completed.txt")), Is.EqualTo("0.00 %"));
+            Assert.That(ReadLabel(Path.Combine(info, "ratio.txt")), Is.EqualTo("0.00"));
+            Assert.That(ReadLabel(Path.Combine(Labels, "focus", "title.txt")), Is.Empty);
+            Assert.That(Directory.EnumerateFiles(Labels, "*.txt", SearchOption.AllDirectories).Select(ReadLabel),
                 Has.None.Contains("NaN").And.None.Contains("Infinity").And.None.Contains("∞"));
         });
         Assert.That(events.History.Where(e => e.Type is "mastery" or "unlock"), Is.Empty, "0 of 0 is not a mastery");
