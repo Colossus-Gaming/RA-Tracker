@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<!--
+  Focus overlay: the achievement the streamer is going for, as a banner. Hidden while nothing is focused.
+  Recommended OBS source: 1400 x 350. The layout is the WPF 700 x 175 banner, scaled to fit the source's
+  height (and width); a wider source stretches the banner, as widening the WPF window did.
+  Query parameters (defaults are the WPF app's):
+    ?hide=badge,title,line,points,description   parts to leave out (default: show all)
+    ?titleSize=26  ?pointsSize=36  ?descriptionSize=16   font sizes, in px of the 175 px tall banner
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>RA Tracker - Focus</title>
+<link rel="stylesheet" href="overlay.css">
+<style>
+  /* One --u is one px of the WPF 700 x 175 banner. */
+  :root { --u: min(calc(100vh / 175), calc(100vw / 700)); --out: cubic-bezier(.33, 1, .68, 1); }
+  #focus { position: absolute; top: calc(5 * var(--u)); left: calc(5 * var(--u)); right: calc(5 * var(--u));
+           height: calc(165 * var(--u)); box-sizing: border-box; display: flex; align-items: center;
+           gap: calc(15 * var(--u)); padding: calc(10 * var(--u)); opacity: 0;
+           background: rgba(50, 50, 50, .78); border: calc(3 * var(--u)) solid #ffd700; border-radius: calc(8 * var(--u));
+           box-shadow: calc(2 * var(--u)) calc(2 * var(--u)) calc(15 * var(--u)) rgba(0, 0, 0, .6);
+           /* The WPF outline: the text drawn black, offset 2 px in eight directions. */
+           --s: calc(2 * var(--u)); --n: calc(-2 * var(--u));
+           text-shadow: var(--n) var(--n) #000, 0 var(--n) #000, var(--s) var(--n) #000, var(--n) 0 #000,
+                        var(--s) 0 #000, var(--n) var(--s) #000, 0 var(--s) #000, var(--s) var(--s) #000; }
+  #badge { flex: none; width: calc(140 * var(--u)); height: calc(140 * var(--u)); border-radius: calc(5 * var(--u)); object-fit: cover; }
+  #content { flex: 1; min-width: 0; align-self: stretch; display: flex; flex-direction: column; }
+  #title { display: flex; align-items: center; }
+  /* Padding keeps the outline inside the ellipsis clip. */
+  #name { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+          padding: var(--s); margin: var(--n); font-size: calc(var(--titleSize) * var(--u)); font-weight: 700; }
+  #set { flex: none; margin-left: calc(10 * var(--u)); padding: calc(2 * var(--u)) calc(8 * var(--u));
+         background: #3b82f6; border-radius: calc(4 * var(--u)); font-size: calc(12 * var(--u)); font-weight: 600; text-shadow: none; }
+  #line { flex: none; height: calc(4 * var(--u)); margin: calc(8 * var(--u)) 0; background: #ffd700; border-radius: calc(2 * var(--u)); }
+  #body { flex: 1; display: flex; align-items: center; }
+  #points { align-self: flex-end; margin-right: calc(10 * var(--u)); font-size: calc(var(--pointsSize) * var(--u)); font-weight: 700; line-height: 1; }
+  #description { flex: 1; font-size: calc(var(--descriptionSize) * var(--u)); line-height: 1.25; }
+
+  /* The WPF storyboards: the badge and points come in from the left, the rest from the right, staggered. */
+  @keyframes fade { from { opacity: 0; } }
+  @keyframes slide { from { transform: translateX(calc(var(--dx) * var(--u))); } }
+  @keyframes fade-out { from { opacity: 1; } to { opacity: 0; } }
+  @keyframes slide-out { to { transform: translateX(calc(var(--dx) * var(--u))); } }
+  #badge { --dx: -200; }
+  #title, #line, #description { --dx: 400; }
+  #points { --dx: -150; }
+  #focus.in { opacity: 1; animation: fade .3s; }
+  .in #badge { animation: slide .6s cubic-bezier(.34, 1.25, .64, 1) both, fade .4s both; }
+  .in #title { animation: slide .6s var(--out) .3s both, fade .3s .3s both; }
+  .in #points { animation: slide .5s var(--out) .4s both, fade .3s .4s both; }
+  .in #line { animation: slide .5s var(--out) .5s both, fade .3s .5s both; }
+  .in #description { animation: slide .6s var(--out) .7s both, fade .3s .7s both; }
+  #focus.out { animation: fade-out .4s both; }
+  .out #badge, .out #title, .out #line, .out #points, .out #description { animation: slide-out .4s var(--out) both; }
+  .out #title, .out #line, .out #description { --dx: 300; }
+  .out #points { --dx: -100; }
+</style>
+</head>
+<body>
+<div id="focus">
+  <img id="badge" alt="">
+  <div id="content">
+    <div id="title"><div id="name"></div><div id="set"></div></div>
+    <div id="line"></div>
+    <div id="body"><div id="points"></div><div id="description"></div></div>
+  </div>
+</div>
+<script src="overlay.js"></script>
+<script>
+  const params = new URLSearchParams(location.search);
+  const $ = id => document.getElementById(id);
+  for (const [name, size] of [['titleSize', 26], ['pointsSize', 36], ['descriptionSize', 16]]) {
+    document.documentElement.style.setProperty('--' + name, Number(params.get(name)) || size);
+  }
+  for (const part of (params.get('hide') || '').split(',')) {
+    const el = $(part.trim());
+    if (el) el.style.display = 'none';
+  }
+
+  const focus = $('focus');
+  let shown = Promise.resolve();
+
+  // As the WPF overlay: slide the old focus out, wait 500 ms, slide the new one in. Null leaves it hidden.
+  // The focus is always locked, but the WPF overlay shows the colour badge, so this does too.
+  async function show(a) {
+    if (focus.classList.contains('in')) {
+      focus.classList.replace('in', 'out');
+      await sleep(500);
+    }
+    focus.classList.remove('out');
+    if (!a) return;
+    $('badge').src = a.badge;
+    $('name').textContent = a.title;
+    $('set').textContent = a.set || '';
+    $('set').hidden = !a.set;
+    $('points').textContent = a.points;
+    $('description').textContent = a.description;
+    await $('badge').decode().catch(() => {}); // slide in with the badge, not before it
+    focus.classList.add('in');
+  }
+
+  // One change at a time, so a quick Set Focus doesn't cut a transition short.
+  listen({ focus: a => { shown = shown.then(() => show(a)); } });
+</script>
+</body>
+</html>
