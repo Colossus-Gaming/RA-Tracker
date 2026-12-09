@@ -176,6 +176,23 @@ public partial class TrackingEndToEndTests
         Assert.That(events.History.Count(e => e.Type == "unlock"), Is.EqualTo(1), "one alert");
     }
 
+    // A slow RetroAchievements still gets a full poll's rest after each poll, as the WPF app's countdown gave it.
+    // On a fixed schedule a slow poll eats into the rest, and one that overruns its slot is followed at once.
+    [Test]
+    public async Task ASlowRetroAchievements_GetsAFullRestAfterEachPoll()
+    {
+        _ra.AddGame(1, "Core Game", 2);
+        _ra.Delay = TimeSpan.FromSeconds(0.2); // a poll makes three or more requests in turn
+        await using LiveHost host = await StartAsync();
+
+        // Each poll starts by asking for the recently played games.
+        await CallsUntil(RecentlyPlayed, 4);
+        IReadOnlyList<DateTime> all = _ra.TimesOf("");
+        IEnumerable<double> rests = _ra.TimesOf(RecentlyPlayed).Skip(1)
+            .Select(start => (start - all.Where(t => t < start).Max() - _ra.Delay).TotalSeconds);
+        Assert.That(rests, Has.All.GreaterThanOrEqualTo(0.9), "seconds from the end of one poll to the start of the next");
+    }
+
     // v1's game call answers 200 with nonsense. Without it there is no achievement list to show.
     [TestCase("{\"ID\":1,\"Title\":\"Core Ga", TestName = "V1AnswersCutOffJson_ForTheGame_ShowsWhy_AndKeepsTheGame")]
     [TestCase("", TestName = "V1AnswersAnEmptyBody_ForTheGame_ShowsWhy_AndKeepsTheGame")]

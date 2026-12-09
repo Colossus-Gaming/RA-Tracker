@@ -220,6 +220,9 @@ public sealed class FakeRa : IDisposable
     /// </summary>
     public void Fail(string path, int status, string body = "", int? retryAfter = null) => _faults[path] = (status, body, retryAfter);
 
+    /// <summary>How long every answer takes, as when RetroAchievements is slow.</summary>
+    public TimeSpan Delay { get; set; }
+
     /// <summary>Answers every request normally again.</summary>
     public void Recover() => _faults.Clear();
 
@@ -257,6 +260,7 @@ public sealed class FakeRa : IDisposable
         string rawQuery = (request.RawQuery ?? "").TrimStart('?');
         string call = request.Path + (rawQuery.Length == 0 ? "" : "?" + Uri.UnescapeDataString(rawQuery));
         _calls.Enqueue((DateTime.UtcNow, call));
+        if (Delay > TimeSpan.Zero) Thread.Sleep(Delay);
         NameValueCollection query = HttpUtility.ParseQueryString(rawQuery);
         foreach ((string path, (int status, string body, int? retryAfter)) in _faults)
         {

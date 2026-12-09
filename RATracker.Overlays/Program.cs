@@ -505,8 +505,9 @@ namespace RATracker.Overlays
             tracking.GameMastered += (_, e) => _hub.PublishMastery(e.Game,
                 tracking.CurrentProgress?.TotalAchievements ?? 0, tracking.CurrentProgress?.TotalPoints ?? 0);
 
-            using PeriodicTimer timer = new PeriodicTimer(PollInterval);
-            do
+            // A full rest after each poll, as the WPF app's countdown gave: on a fixed schedule a slow
+            // RetroAchievements would get the next poll straight after the last one.
+            while (true)
             {
                 try
                 {
@@ -528,8 +529,8 @@ namespace RATracker.Overlays
                     _hub.PollFailed = true;
                     _hub.Status = "RetroAchievements error: " + e.Message;
                 }
+                await Task.Delay(PollInterval, cancellationToken);
             }
-            while (await timer.WaitForNextTickAsync(cancellationToken));
         }
 
         private static RefocusBehaviorEnum RefocusBehavior() =>
