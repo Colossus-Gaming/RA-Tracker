@@ -4,99 +4,7 @@ using RATracker.Models;
 using RATracker.Overlays;
 using RATracker.WPF.Services;
 
-// A published build keeps its pages beside the executable. Look there explicitly: started from Finder,
-// the working folder is the home folder.
-string publishedPages = Path.Combine(AppContext.BaseDirectory, "wwwroot");
-var builder = WebApplication.CreateBuilder(new WebApplicationOptions
-{
-    Args = args,
-    WebRootPath = Directory.Exists(publishedPages) ? publishedPages : null,
-});
-
-// OBS on this machine is the only client, so listen on loopback only (--urls overrides the port).
-// AllowedHosts turns away DNS-rebinding requests that arrive with a foreign Host header.
-builder.WebHost.UseUrls(builder.Configuration["urls"] ?? "http://localhost:4747");
-builder.Configuration["AllowedHosts"] = "localhost;127.0.0.1;[::1]";
-
-builder.Services.AddSingleton<OverlayHub>();
-builder.Services.AddSingleton<Tracker>();
-builder.Services.AddHostedService(sp => sp.GetRequiredService<Tracker>());
-
-var app = builder.Build();
-
-// A web page in the streamer's browser can POST to localhost. Only this app's own pages may.
-app.Use(async (ctx, next) =>
-{
-    string? origin = ctx.Request.Headers.Origin;
-    if (HttpMethods.IsPost(ctx.Request.Method) && origin != null && origin != $"{ctx.Request.Scheme}://{ctx.Request.Host}")
-    {
-        ctx.Response.StatusCode = StatusCodes.Status403Forbidden;
-        return;
-    }
-    await next();
-});
-
-app.UseDefaultFiles();
-app.UseStaticFiles();
-
-app.MapGet("/events", async (HttpContext ctx, OverlayHub hub) =>
-{
-    ctx.Response.Headers.ContentType = "text/event-stream";
-    ctx.Response.Headers.CacheControl = "no-cache";
-    try
-    {
-        // Subscribe before answering, so nothing published once the page is connected can be missed,
-        // and send the headers now rather than with the first event, which may be minutes away.
-        ChannelReader<string> events = hub.Subscribe(ctx.RequestAborted);
-        await ctx.Response.Body.FlushAsync(ctx.RequestAborted);
-        await foreach (string message in events.ReadAllAsync(ctx.RequestAborted))
-        {
-            await ctx.Response.WriteAsync(message, ctx.RequestAborted);
-            await ctx.Response.Body.FlushAsync(ctx.RequestAborted);
-        }
-    }
-    catch (OperationCanceledException)
-    {
-        // OBS closed the source or reloaded the page.
-    }
-});
-
-app.MapGet("/status", (OverlayHub hub) => new
-{
-    status = hub.Status,
-    user = hub.UserName,
-    // So the page can warn when the API key is not really protected (a Linux desktop without a keyring).
-    keyEncrypted = CredentialProtection.Current.IsEncrypted,
-    keyStorage = CredentialProtection.Current.Description,
-});
-
-// The Focus overlay's achievement, picked on the control page. Only a locked achievement of the
-// current game can be focused.
-app.MapPost("/focus/{id:int}", (int id, OverlayHub hub) => hub.SetFocus(id) ? Results.Ok() : Results.NotFound());
-
-app.MapPost("/test/{kind}", (string kind, OverlayHub hub) => kind switch
-{
-    "unlock" => Results.Ok(hub.PublishTestUnlock()),
-    "mastery" => Results.Ok(hub.PublishTestMastery()),
-    _ => Results.NotFound(),
-});
-
-// JSON only: a cross-site form post can't send it without a CORS preflight, which this app never answers.
-app.MapPost("/settings", (Credentials credentials, Tracker tracker) =>
-{
-    if (string.IsNullOrWhiteSpace(credentials.Username) || string.IsNullOrWhiteSpace(credentials.ApiKey))
-    {
-        return Results.BadRequest(new { error = "Enter both your username and your Web API key." });
-    }
-    SettingsService settings = SettingsService.Instance;
-    settings.Settings.Username = credentials.Username.Trim();
-    settings.SetApiKey(credentials.ApiKey.Trim());
-    settings.SaveSettings();
-    tracker.Restart();
-    return Results.Ok();
-});
-
-app.Run();
+OverlayApp.Build(args).Run();
 
 // For WebApplicationFactory in the tests.
 public partial class Program { }
@@ -105,7 +13,126 @@ namespace RATracker.Overlays
 {
     public record Credentials(string? Username, string? ApiKey);
 
-    /// <summary>Fans tracker events out to every open overlay page as server-sent events.</summary>
+    public record LabelSettings(bool Enabled);
+
+    /// <summary>
+    /// Builds the whole app. Separate from Program so tests can also start it on a real port, which a
+    /// browser (Playwright) or OBS can load; WebApplicationFactory's in-memory server can't be.
+    /// </summary>
+    public static class OverlayApp
+    {
+        public static WebApplication Build(string[] args)
+        {
+            // A published build keeps its pages beside the executable. Look there explicitly: started from
+            // Finder, the working folder is the home folder.
+            string publishedPages = Path.Combine(AppContext.BaseDirectory, "wwwroot");
+            var builder = WebApplication.CreateBuilder(new WebApplicationOptions
+            {
+                Args = args,
+                WebRootPath = Directory.Exists(publishedPages) ? publishedPages : null,
+            });
+
+            // OBS on this machine is the only client, so listen on loopback only (--urls overrides the port).
+            // AllowedHosts turns away DNS-rebinding requests that arrive with a foreign Host header.
+            builder.WebHost.UseUrls(builder.Configuration["urls"] ?? "http://localhost:4747");
+            builder.Configuration["AllowedHosts"] = "localhost;127.0.0.1;[::1]";
+
+            builder.Services.AddSingleton<OverlayHub>();
+            builder.Services.AddSingleton<Tracker>();
+            builder.Services.AddHostedService(sp => sp.GetRequiredService<Tracker>());
+
+            var app = builder.Build();
+
+            // A web page in the streamer's browser can POST to localhost. Only this app's own pages may.
+            app.Use(async (ctx, next) =>
+            {
+                string? origin = ctx.Request.Headers.Origin;
+                if (HttpMethods.IsPost(ctx.Request.Method) && origin != null && origin != $"{ctx.Request.Scheme}://{ctx.Request.Host}")
+                {
+                    ctx.Response.StatusCode = StatusCodes.Status403Forbidden;
+                    return;
+                }
+                await next();
+            });
+
+            app.UseDefaultFiles();
+            app.UseStaticFiles();
+
+            app.MapGet("/events", async (HttpContext ctx, OverlayHub hub) =>
+            {
+                ctx.Response.Headers.ContentType = "text/event-stream";
+                ctx.Response.Headers.CacheControl = "no-cache";
+                try
+                {
+                    // Subscribe before answering, so nothing published once the page is connected can be
+                    // missed, and send the headers now rather than with the first event, which may be minutes away.
+                    ChannelReader<string> events = hub.Subscribe(ctx.RequestAborted);
+                    await ctx.Response.Body.FlushAsync(ctx.RequestAborted);
+                    await foreach (string message in events.ReadAllAsync(ctx.RequestAborted))
+                    {
+                        await ctx.Response.WriteAsync(message, ctx.RequestAborted);
+                        await ctx.Response.Body.FlushAsync(ctx.RequestAborted);
+                    }
+                }
+                catch (OperationCanceledException)
+                {
+                    // OBS closed the source or reloaded the page.
+                }
+            });
+
+            app.MapGet("/status", (OverlayHub hub) => new
+            {
+                status = hub.Status,
+                user = hub.UserName,
+                // So the page can warn when the API key is not really protected (a Linux desktop without a keyring).
+                keyEncrypted = CredentialProtection.Current.IsEncrypted,
+                keyStorage = CredentialProtection.Current.Description,
+                labels = new { enabled = StreamLabelService.Instance.IsEnabled, folder = StreamLabelService.BasePath },
+            });
+
+            // The Focus overlay's achievement, picked on the control page. Only a locked achievement of the
+            // current game can be focused.
+            app.MapPost("/focus/{id:int}", (int id, OverlayHub hub) => hub.SetFocus(id) ? Results.Ok() : Results.NotFound());
+
+            app.MapPost("/test/{kind}", (string kind, OverlayHub hub) => kind switch
+            {
+                "unlock" => Results.Ok(hub.PublishTestUnlock()),
+                "mastery" => Results.Ok(hub.PublishTestMastery()),
+                _ => Results.NotFound(),
+            });
+
+            // JSON only: a cross-site form post can't send it without a CORS preflight, which this app never answers.
+            app.MapPost("/settings", (Credentials credentials, Tracker tracker) =>
+            {
+                if (string.IsNullOrWhiteSpace(credentials.Username) || string.IsNullOrWhiteSpace(credentials.ApiKey))
+                {
+                    return Results.BadRequest(new { error = "Enter both your username and your Web API key." });
+                }
+                SettingsService settings = SettingsService.Instance;
+                settings.Settings.Username = credentials.Username.Trim();
+                settings.SetApiKey(credentials.ApiKey.Trim());
+                settings.SaveSettings();
+                tracker.Restart();
+                return Results.Ok();
+            });
+
+            // Stream-label text files for OBS Text sources, as the WPF app writes them. JSON only, as above.
+            app.MapPost("/labels", (LabelSettings labels, OverlayHub hub) =>
+            {
+                SettingsService.Instance.Settings.EnableStreamLabels = labels.Enabled;
+                SettingsService.Instance.SaveSettings();
+                hub.EnableLabels(labels.Enabled);
+                return Results.Ok();
+            });
+
+            return app;
+        }
+    }
+
+    /// <summary>
+    /// Fans tracker events out to every open overlay page as server-sent events, and writes the
+    /// stream-label files when they are switched on.
+    /// </summary>
     public sealed class OverlayHub
     {
         private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
@@ -113,8 +140,12 @@ namespace RATracker.Overlays
         private readonly List<Channel<string>> _clients = new();
         // The latest game and user, replayed to a page when it connects (OBS reloads sources on scene changes).
         private readonly Dictionary<string, string> _latest = new();
+        private readonly StreamLabelService _labels = StreamLabelService.Instance;
         private UserGameProgress? _game;
+        private UserSummary? _user;
         private Achievement? _focus;
+
+        public OverlayHub() => _labels.IsEnabled = SettingsService.Instance.Settings.EnableStreamLabels;
 
         public string Status { get; set; } = "Starting";
         public string? UserName { get; set; }
@@ -159,6 +190,7 @@ namespace RATracker.Overlays
 
         public void PublishGame(UserGameProgress? game)
         {
+            bool newGame = game?.GameId != _game?.GameId;
             _game = game;
             if (game != null)
             {
@@ -189,6 +221,12 @@ namespace RATracker.Overlays
                     achievements = game.Achievements.Select(Card),
                 }, replay: true);
 
+                if (newGame && _labels.IsEnabled)
+                {
+                    _labels.ClearAllLabels(); // as the WPF app does on a game change
+                }
+                WriteGameLabels();
+
                 // Keep the focus on a locked achievement of this game. As in the WPF app, a new game
                 // (or a focus that got unlocked without a Refocus) starts at the first locked one.
                 if (_focus == null || !IsLocked(_focus.Id))
@@ -211,9 +249,11 @@ namespace RATracker.Overlays
             trueRatio = a.TrueRatio,
             badge = a.BadgeUri,
             earnedAt = a.DateEarned,
-            set = a.SetType == AchievementSetType.Core ? null : a.SetName,
+            set = SetName(a),
             setType = a.SetType.ToString(),
         };
+
+        private static string? SetName(Achievement a) => a.SetType == AchievementSetType.Core ? null : a.SetName;
 
         /// <summary>The focused achievement; null when the game has nothing left to unlock.</summary>
         public Achievement? Focus => _focus;
@@ -242,46 +282,99 @@ namespace RATracker.Overlays
         {
             _focus = achievement;
             Publish("focus", achievement == null ? null : Card(achievement), replay: true);
+            _labels.WriteFocusLabels(achievement, achievement == null ? null : SetName(achievement));
         }
 
         public void PublishUser(UserSummary user)
         {
+            _user = user;
             UserName = user.UserName;
             Publish("user", new { name = user.UserName, points = user.TotalPoints, truePoints = user.TotalTruePoints, rank = user.Rank, motto = user.Motto, picture = user.UserPic }, replay: true);
+            _labels.WriteUserInfoLabels(user);
         }
 
+        /// <summary>A real unlock: the alert, and the alert labels.</summary>
         public object PublishUnlock(Achievement achievement)
         {
             object card = Card(achievement);
             Publish("unlock", card);
+            _labels.WriteAlertLabels(achievement, SetName(achievement));
             return card;
         }
 
-        public object PublishMastery(string? title, string? console, string? icon, int achievements, int points)
+        /// <summary>A real mastery: the alert, and the alert labels.</summary>
+        public object PublishMastery(GameInfo game, int achievements, int points)
         {
-            var card = new { title, console, icon, achievements, points };
+            object card = MasteryCard(game, achievements, points);
+            Publish("mastery", card);
+            _labels.WriteAlertLabels(game);
+            return card;
+        }
+
+        private static object MasteryCard(GameInfo game, int achievements, int points) =>
+            new { title = game.Title, console = game.ConsoleName, icon = game.BadgeUri, achievements, points };
+
+        /// <summary>
+        /// Previews an unlock, as the WPF app's Test button does: the focused achievement, else the most
+        /// recently earned one. A test never writes the alert labels.
+        /// </summary>
+        public object PublishTestUnlock()
+        {
+            Achievement sample = _focus
+                ?? _game?.Achievements.Where(a => a.DateEarned != null).OrderByDescending(a => a.DateEarned).FirstOrDefault()
+                ?? new Achievement { Title = "Test Achievement", Description = "This is what an unlock looks like.", Points = 10 };
+            object card = Card(sample);
+            Publish("unlock", card);
+            return card;
+        }
+
+        public object PublishTestMastery()
+        {
+            object card = _game == null
+                ? MasteryCard(new GameInfo { Title = "Test Game", ConsoleName = "Console" }, 50, 400)
+                : MasteryCard(AchievementTrackingService.CreateGameInfoFromProgress(_game), _game.TotalAchievements, _game.TotalPoints);
             Publish("mastery", card);
             return card;
         }
 
-        public object PublishTestUnlock()
+        /// <summary>Switches the stream-label files on or off; on writes everything now.</summary>
+        public void EnableLabels(bool enabled)
         {
-            Achievement? sample = _game?.Achievements.FirstOrDefault();
-            return PublishUnlock(sample ?? new Achievement { Title = "Test Achievement", Description = "This is what an unlock looks like.", Points = 10 });
+            _labels.IsEnabled = enabled;
+            if (enabled)
+            {
+                if (_user != null) _labels.WriteUserInfoLabels(_user);
+                WriteGameLabels();
+                _labels.WriteFocusLabels(_focus, _focus == null ? null : SetName(_focus));
+            }
         }
 
-        public object PublishTestMastery() => _game == null
-            ? PublishMastery("Test Game", "Console", null, 50, 400)
-            : PublishMastery(_game.GameTitle, _game.ConsoleName, _game.BadgeUri, _game.TotalAchievements, _game.TotalPoints);
+        // Game info, progress and the recent unlocks (newest first), as MainViewModel.WriteAllStreamLabels.
+        // StreamLabelService does nothing while labels are off.
+        private void WriteGameLabels()
+        {
+            if (_game == null || !_labels.IsEnabled) return;
+            GameInfo info = AchievementTrackingService.CreateGameInfoFromProgress(_game);
+            _labels.WriteGameInfoLabels(info);
+            _labels.WriteGameProgressLabels(info);
+            _labels.WriteRecentUnlocksLabels(_game.Achievements.Where(a => a.DateEarned != null).OrderByDescending(a => a.DateEarned).ToList());
+        }
     }
 
-    /// <summary>Polls RetroAchievements every 30 seconds with the core's tracking service.</summary>
+    /// <summary>Polls RetroAchievements (every 30 seconds by default) with the core's tracking service.</summary>
     public sealed class Tracker : BackgroundService
     {
         private readonly OverlayHub _hub;
         private CancellationTokenSource? _run;
 
         public Tracker(OverlayHub hub) => _hub = hub;
+
+        /// <summary>
+        /// Seconds between polls. RATRACKER_POLL_SECONDS shortens it for the end-to-end tests, as
+        /// RAT_POLL_SECONDS does in the layout manager.
+        /// </summary>
+        public static TimeSpan PollInterval =>
+            TimeSpan.FromSeconds(int.TryParse(Environment.GetEnvironmentVariable("RATRACKER_POLL_SECONDS"), out int seconds) && seconds > 0 ? seconds : 30);
 
         /// <summary>Starts over with the saved credentials (after they change).</summary>
         public void Restart() => _run?.Cancel();
@@ -326,10 +419,10 @@ namespace RATracker.Overlays
                     _hub.Refocus(tracking.FindNextFocus(focus, RefocusBehavior()));
                 }
             };
-            tracking.GameMastered += (_, e) => _hub.PublishMastery(e.Game.Title, e.Game.ConsoleName, e.Game.BadgeUri,
+            tracking.GameMastered += (_, e) => _hub.PublishMastery(e.Game,
                 tracking.CurrentProgress?.TotalAchievements ?? 0, tracking.CurrentProgress?.TotalPoints ?? 0);
 
-            using PeriodicTimer timer = new PeriodicTimer(TimeSpan.FromSeconds(30));
+            using PeriodicTimer timer = new PeriodicTimer(PollInterval);
             do
             {
                 try

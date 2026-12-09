@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Net;
 using System.Net.Http;
 using RATracker.Models;
+using RATracker.WPF.Http;
 using RATracker.WPF.Http.V1;
 using RATracker.WPF.Http.V2;
 
@@ -719,7 +720,7 @@ internal class V1ApiClient : IDisposable
     private readonly HttpClient _httpClient;
     private readonly string _username;
     private readonly string _apiKey;
-    private const string BaseUrl = "https://retroachievements.org";
+    private readonly string BaseUrl = RaServer.Override ?? "https://retroachievements.org";
 
     public V1ApiClient(string username, string apiKey)
     {

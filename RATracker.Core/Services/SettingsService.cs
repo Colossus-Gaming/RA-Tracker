@@ -31,11 +31,12 @@ public class SettingsService
     /// <summary>
     /// The app's per-user data folder: %APPDATA%\RATracker on Windows, ~/.config/RATracker on macOS
     /// and Linux. Outside the install folder, so it survives updates and is writable everywhere
-    /// (a macOS app bundle or a Linux AppImage is not).
+    /// (a macOS app bundle or a Linux AppImage is not). RATRACKER_DATA_DIR points it elsewhere, so the
+    /// tests never touch the real settings, key or labels.
     /// </summary>
-    public static string DataDirectory { get; } = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
-        "RATracker");
+    public static string DataDirectory { get; } = Environment.GetEnvironmentVariable("RATRACKER_DATA_DIR") is { Length: > 0 } dir
+        ? dir
+        : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "RATracker");
 
     /// <summary>
     /// Creates a new SettingsService instance.

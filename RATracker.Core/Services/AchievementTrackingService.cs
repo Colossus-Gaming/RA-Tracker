@@ -442,7 +442,7 @@ public class AchievementTrackingService : IDisposable
     /// populated during API mapping. When no set membership is available (e.g. the V1 API,
     /// or a single-set game), the achievements are kept as a flat list.
     /// </summary>
-    private static GameInfo CreateGameInfoFromProgress(UserGameProgress progress)
+    public static GameInfo CreateGameInfoFromProgress(UserGameProgress progress)
     {
         var gameInfo = new GameInfo
         {

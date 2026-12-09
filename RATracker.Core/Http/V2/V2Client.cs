@@ -14,7 +14,7 @@ public class V2Client : IDisposable
 {
     // The V2 JSON:API is served from the api. subdomain with a bare /v2 prefix
     // (NOT retroachievements.org/api/v2 — that returns 404). Auth is the X-API-Key header.
-    private const string DefaultBaseUrl = "https://api.retroachievements.org";
+    private static string DefaultBaseUrl => RaServer.Override ?? "https://api.retroachievements.org";
     private const string ApiPath = "/v2";
     private const string JsonApiMediaType = "application/vnd.api+json";
     private const string UserAgent = "RATracker/1.0 (.NET; WPF)";
