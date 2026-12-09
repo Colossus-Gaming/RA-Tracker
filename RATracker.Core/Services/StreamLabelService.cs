@@ -14,7 +14,7 @@ public class StreamLabelService
 {
     private static readonly Lazy<StreamLabelService> _instance = new(() => new StreamLabelService());
 
-    private readonly string _basePath;
+    private readonly string _basePath = BasePath;
     private readonly JsonSerializerOptions _jsonOptions;
     private readonly object _writeLock = new();
     private bool _isEnabled;
@@ -23,6 +23,14 @@ public class StreamLabelService
     /// Gets the singleton instance of the StreamLabelService.
     /// </summary>
     public static StreamLabelService Instance => _instance.Value;
+
+    /// <summary>
+    /// Where the label files are written, beside settings.json. Not the working folder: that is
+    /// wherever the app happened to be started from (the home folder when opened from Finder), so
+    /// OBS text sources pointed at it would break, and inside a macOS app bundle or a Linux
+    /// AppImage the install folder is not writable at all.
+    /// </summary>
+    public static string BasePath { get; } = Path.Combine(SettingsService.DataDirectory, "stream-labels");
 
     /// <summary>
     /// Gets or sets whether stream label generation is enabled.
@@ -42,7 +50,6 @@ public class StreamLabelService
 
     private StreamLabelService()
     {
-        _basePath = Path.Combine(Directory.GetCurrentDirectory(), "stream-labels");
         _jsonOptions = new JsonSerializerOptions
         {
             WriteIndented = true,

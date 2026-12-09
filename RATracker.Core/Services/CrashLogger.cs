@@ -86,10 +86,7 @@ public static class CrashLogger
     /// Folder holding the crash logs. Lives beside settings.json, outside the install directory, so
     /// it survives updates and is somewhere a tester can be pointed at.
     /// </summary>
-    public static string LogDirectory { get; } = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
-        "RATracker",
-        "logs");
+    public static string LogDirectory { get; } = Path.Combine(SettingsService.DataDirectory, "logs");
 
     /// <summary>
     /// Appends an exception (and its full inner-exception chain) to today's crash log.

@@ -15,7 +15,7 @@ public class SettingsService
 {
     private static readonly Lazy<SettingsService> _instance = new(() => new SettingsService());
     
-    private readonly string _settingsDirectory;
+    private readonly string _settingsDirectory = DataDirectory;
     private readonly string _settingsFilePath;
     private readonly JsonSerializerOptions _jsonOptions;
     private AppSettings _currentSettings;
@@ -29,13 +29,19 @@ public class SettingsService
     public static SettingsService Instance => _instance.Value;
 
     /// <summary>
+    /// The app's per-user data folder: %APPDATA%\RATracker on Windows, ~/.config/RATracker on macOS
+    /// and Linux. Outside the install folder, so it survives updates and is writable everywhere
+    /// (a macOS app bundle or a Linux AppImage is not).
+    /// </summary>
+    public static string DataDirectory { get; } = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+        "RATracker");
+
+    /// <summary>
     /// Creates a new SettingsService instance.
     /// </summary>
     private SettingsService()
     {
-        _settingsDirectory = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
-            "RATracker");
         _settingsFilePath = Path.Combine(_settingsDirectory, "settings.json");
 
         _jsonOptions = new JsonSerializerOptions
