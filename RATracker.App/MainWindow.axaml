@@ -340,7 +340,7 @@
                                                                     ToolTip.Tip="A WebM (best in OBS: it keeps transparency) or an MP4."/>
                                                             <Button Name="ClearVideo" Content="Clear" Command="{Binding ClearCommand}"/>
                                                         </StackPanel>
-                                                        <Grid ColumnDefinitions="90,140,24,90,140" RowDefinitions="Auto,Auto,Auto,Auto,Auto" RowSpacing="6">
+                                                        <Grid ColumnDefinitions="110,140,24,110,140" RowDefinitions="Auto,Auto,Auto,Auto,Auto" RowSpacing="6">
                                                             <TextBlock Text="X" VerticalAlignment="Center"/>
                                                             <NumericUpDown Grid.Column="1" Value="{Binding X}" Minimum="-4000" Maximum="8000" Increment="1" FormatString="0"/>
                                                             <TextBlock Grid.Column="3" Text="Y" VerticalAlignment="Center"/>

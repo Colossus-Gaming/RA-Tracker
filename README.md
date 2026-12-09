@@ -143,14 +143,23 @@ Copy button for an OBS Browser source. The overlay pages are served on <http://l
 runs; if that port is taken the status line says so. Credentials, settings and stream labels are the same as
 for `RATracker.Overlays`; Stop empties the stream-label files, as the WPF app did.
 
-The **Overlay Settings** tab has a page for each overlay but Alerts: sizes as sliders, parts to show or hide,
+The **Overlay Settings** tab has a page for each overlay: sizes as sliders, parts to show or hide,
 Recent Unlocks' time zone, and Reset to go back to the defaults. Every change is saved and reaches the open
 overlay pages in OBS straight away. An option in a page's URL wins over the setting. Each page also shows its
 URL with Copy, the suggested OBS Browser source size, and **Open preview**, which opens the page in your
 browser with sample data (the live page in OBS never shows samples). The Achievement List follows the set
 picked on the dashboard, unless its URL has `set=`.
 
-Not there yet: password sign-in, the Alerts settings and custom alert videos, the language picker,
+The **Alerts** page switches unlock and mastery alerts on or off and shapes the alert panel (size, padding,
+corners, where the badge sits, spacing, its place in the OBS source); Reset gives back the panel's shape. Each
+kind of alert can play your own video (WebM, or MP4) behind the panel, which comes in and leaves at the times
+you set, as in the WPF app; without one, or if it can't play, the panel slides in and out on its own. The page
+also sends test alerts, including a subset unlock and a subset mastery in the set's colours. **Edit layout**
+opens the alerts page in your browser with a sample alert pinned and your video looping: drag the panel and
+the video into place, scroll on the video to scale it, and the readout gives the OBS source size the layout
+needs. Every move is saved and reaches OBS at once.
+
+Not there yet: password sign-in, the language picker,
 auto start, updates and installers (see STORY-014 in [TASKS.md](TASKS.md)).
 
 ## Repository Layout
