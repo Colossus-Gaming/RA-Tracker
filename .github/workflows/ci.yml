@@ -35,12 +35,14 @@ jobs:
       # The Integration category drives the real app through UI Automation against the live
       # RetroAchievements API using the developer's saved credentials. There is no settings.json or
       # API key on a runner, so those are excluded here and are expected to be run locally.
+      # Runs both test projects: the WPF tests and the cross-platform ones (also run on macOS and
+      # Linux below). LogFilePrefix, not LogFileName, so the two projects' results don't overwrite.
       - name: Unit tests
         run: >
-          dotnet test "Retro Achievement Tracker.Tests/Retro Achievement Tracker.Tests.csproj"
+          dotnet test "Retro Achievement Tracker.sln"
           -c Release --no-build
           --filter "TestCategory!=Integration"
-          --logger "trx;LogFileName=test-results.trx"
+          --logger "trx;LogFilePrefix=test-results"
 
       - name: Upload test results
         if: always()
@@ -67,11 +69,21 @@ jobs:
           }
           Write-Host "OK - no developer tooling in the Release binary."
 
-  overlays-macos:
-    # The OBS Browser Source host (RATracker.Overlays) is plain net8.0. This proves it publishes and
-    # starts on macOS, and hands Mac testers a build. tar keeps the executable bit, which a plain
-    # artifact upload drops.
-    runs-on: macos-latest
+  cross-platform:
+    # RATracker.Core and the OBS Browser Source host (RATracker.Overlays) are plain net8.0. This runs
+    # their tests on macOS and Linux, proves the host publishes and starts there, and hands testers a
+    # build. tar keeps the executable bit, which a plain artifact upload drops.
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest
+            rids: osx-arm64 osx-x64
+            artifact: RATracker.Overlays-macos
+          - os: ubuntu-latest
+            rids: linux-x64
+            artifact: RATracker.Overlays-linux
+    runs-on: ${{ matrix.os }}
 
     steps:
       - uses: actions/checkout@v7
@@ -81,25 +93,56 @@ jobs:
         with:
           dotnet-version: '8.0.x'
 
-      - name: Publish (Apple Silicon and Intel)
+      # A desktop session has a keyring; a runner doesn't. Install GNOME Keyring so the tests can
+      # prove the Secret Service path, not just the key-file fallback. (macOS runners have a
+      # keychain already.)
+      - name: Install a keyring (Linux)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update -q && sudo apt-get install -yq gnome-keyring libsecret-tools dbus-x11
+
+      # RATRACKER_EXPECT_KEYSTORE makes the keystore test fail rather than skip if the app falls back
+      # to the key file. On Linux the tests run inside a D-Bus session with an unlocked keyring.
+      - name: Cross-platform tests
+        env:
+          RATRACKER_EXPECT_KEYSTORE: '1'
         run: |
-          for rid in osx-arm64 osx-x64; do
+          tests='dotnet test RATracker.CrossPlatform.Tests/RATracker.CrossPlatform.Tests.csproj -c Release --logger "trx;LogFilePrefix=test-results"'
+          if [ "$RUNNER_OS" = Linux ]; then
+            dbus-run-session -- sh -c "printf ci | gnome-keyring-daemon --unlock --components=secrets > /dev/null && $tests"
+          else
+            eval "$tests"
+          fi
+
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-results-${{ runner.os }}
+          path: '**/TestResults/*.trx'
+          if-no-files-found: ignore
+
+      - name: Publish
+        run: |
+          for rid in ${{ matrix.rids }}; do
             dotnet publish RATracker.Overlays/RATracker.Overlays.csproj -c Release -r $rid --self-contained -o out/$rid
             tar -czf RATracker.Overlays-$rid.tar.gz -C out/$rid .
           done
 
-      # Started from another folder, as Finder would, so the pages must be found beside the executable.
+      # Started from another folder, as Finder would, so the pages must be found beside the
+      # executable. Every page in wwwroot must be served.
       - name: Smoke test
         run: |
+          rid=$(echo ${{ matrix.rids }} | cut -d' ' -f1)
           cd "$RUNNER_TEMP"
-          "$GITHUB_WORKSPACE/out/osx-arm64/RATracker.Overlays" &
+          "$GITHUB_WORKSPACE/out/$rid/RATracker.Overlays" &
           pid=$!
           for i in $(seq 1 30); do curl -sf http://localhost:4747/status && break; sleep 1; done
-          curl -sf http://localhost:4747/alerts.html > /dev/null
-          curl -sf http://localhost:4747/progress.html > /dev/null
+          for page in "$GITHUB_WORKSPACE"/RATracker.Overlays/wwwroot/*.html; do
+            curl -sf "http://localhost:4747/$(basename "$page")" > /dev/null || { echo "Not served: $page"; exit 1; }
+          done
           kill $pid
 
       - uses: actions/upload-artifact@v7
         with:
-          name: RATracker.Overlays-macos
+          name: ${{ matrix.artifact }}
           path: RATracker.Overlays-*.tar.gz

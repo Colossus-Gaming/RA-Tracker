@@ -65,9 +65,10 @@ jobs:
       - name: Restore
         run: dotnet restore "Retro Achievement Tracker.sln"
 
+      # Both test projects: the WPF tests and the cross-platform ones.
       - name: Unit tests
         run: >
-          dotnet test "Retro Achievement Tracker.Tests/Retro Achievement Tracker.Tests.csproj"
+          dotnet test "Retro Achievement Tracker.sln"
           -c Release
           --filter "TestCategory!=Integration"
 

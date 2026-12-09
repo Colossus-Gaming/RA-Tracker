@@ -14,7 +14,6 @@
   <ItemGroup>
     <PackageReference Include="coverlet.collector" Version="6.0.0" />
     <PackageReference Include="FlaUI.UIA3" Version="4.0.0" />
-    <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" Version="8.0.11" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.8.0" />
     <PackageReference Include="Moq" Version="4.20.72" />
     <PackageReference Include="NUnit" Version="3.14.0" />
@@ -25,7 +24,6 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Retro Achievement Tracker.WPF\Retro Achievement Tracker.WPF.csproj" />
-    <ProjectReference Include="..\RATracker.Overlays\RATracker.Overlays.csproj" />
   </ItemGroup>
 
   <ItemGroup>

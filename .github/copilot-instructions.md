@@ -19,7 +19,12 @@ dotnet build "Retro Achievement Tracker.WPF/Retro Achievement Tracker.WPF.csproj
 
 ## Test
 
-Fast (unit + service tests only):
+Cross-platform (core + overlay host; the only tests that build on macOS and Linux):
+```powershell
+dotnet test RATracker.CrossPlatform.Tests/RATracker.CrossPlatform.Tests.csproj
+```
+
+Fast WPF tests (view models, converters):
 ```powershell
 dotnet test "Retro Achievement Tracker.Tests/Retro Achievement Tracker.Tests.csproj" --filter "Category!=Integration"
 ```
