@@ -331,6 +331,11 @@ public class DashboardViewModelTests
         _hub.PublishUser(new UserSummary { UserName = "Someone", Rank = 0, TotalPoints = 12346 });
         Ui.Flush();
         Assert.That(_dashboard.UserRank, Is.EqualTo("No Rank"));
+
+        // Same scores, new motto: UserSummary counts those equal, the profile must not.
+        _hub.PublishUser(new UserSummary { UserName = "Someone", Rank = 0, TotalPoints = 12346, Motto = "New motto" });
+        Ui.Flush();
+        Assert.That(_dashboard.User!.Motto, Is.EqualTo("New motto"));
     }
 
     [AvaloniaTest]

@@ -171,9 +171,22 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
 
     // ---- User profile -----------------------------------------------------------------------------------------
 
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(UserRank), nameof(UserPoints), nameof(UserTruePoints))]
     private UserSummary? _user;
+
+    // UserSummary.Equals compares only the scores; a new motto or picture must show too.
+    public UserSummary? User
+    {
+        get => _user;
+        private set
+        {
+            if (SetProperty(ref _user, value, ReferenceEqualityComparer.Instance))
+            {
+                OnPropertyChanged(nameof(UserRank));
+                OnPropertyChanged(nameof(UserPoints));
+                OnPropertyChanged(nameof(UserTruePoints));
+            }
+        }
+    }
 
     public string UserRank => User is { Rank: > 0 } user ? "#" + user.Rank : "No Rank";
 
