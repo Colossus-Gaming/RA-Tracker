@@ -13,6 +13,10 @@ on:
     branches: [main, develop]
   workflow_dispatch:
 
+# Avalonia's build tasks send telemetry unless this is set.
+env:
+  AVALONIA_TELEMETRY_OPTOUT: 1
+
 jobs:
   build:
     # WPF targets net8.0-windows, so this cannot run on a Linux runner.

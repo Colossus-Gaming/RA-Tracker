@@ -67,6 +67,10 @@ dotnet test "Retro Achievement Tracker.Tests/Retro Achievement Tracker.Tests.csp
 dotnet run --project "Retro Achievement Tracker.WPF/Retro Achievement Tracker.WPF.csproj"
 ```
 
+Avalonia (the cross-platform app below) sends anonymous telemetry from its build tasks on every build unless
+the `AVALONIA_TELEMETRY_OPTOUT` environment variable is `1`. CI sets it; set it yourself to opt out of it on
+your machine. Opting out does not need an Avalonia license: this unlicensed build may opt out too.
+
 ### Tests
 
 - `Retro Achievement Tracker.Tests`: the WPF view models and converters (Windows only).
@@ -107,9 +111,11 @@ transparent, and OBS shows them the same on every platform.
 2. Open <http://localhost:4747>, enter your username and Web API key, and copy the overlay URLs into
    Browser sources. The page also has Test unlock and Test mastery buttons.
 
-It listens on this computer only (`--urls http://localhost:5000` picks another port). All seven overlays
-are there: Alerts, Game Progress, Focus (pick the achievement on the page), Achievement List, Recent
-Unlocks, User Info and Related Media; the page lists each one's OBS size and URL options.
+It listens on this computer only (`--urls http://localhost:5000` picks another port). The WPF app's seven
+overlays are there, plus Game Info: Alerts, Game Progress, Focus (pick the achievement on the page), Achievement
+List, Recent Unlocks, User Info, Related Media and Game Info; the page lists each one's OBS size and URL
+options. It sends the overlay settings saved by the desktop app below to the pages; an option in a page's URL
+wins over the saved one.
 
 The API key is saved encrypted, with the key kept in the macOS Keychain or
 the Linux keyring (GNOME Keyring or KWallet). On a Linux desktop without a keyring it falls back to a
@@ -135,9 +141,16 @@ the game with its sets (a picker for games with subsets), the chosen set's achie
 to focus it), the focus with Prev/Next to browse and Set Focus to send it, and each overlay page's URL with a
 Copy button for an OBS Browser source. The overlay pages are served on <http://localhost:4747> while it
 runs; if that port is taken the status line says so. Credentials, settings and stream labels are the same as
-for `RATracker.Overlays`.
+for `RATracker.Overlays`; Stop empties the stream-label files, as the WPF app did.
 
-Not there yet: password sign-in, the overlay settings pages, custom alert videos, the language picker,
+The **Overlay Settings** tab has a page for each overlay but Alerts: sizes as sliders, parts to show or hide,
+Recent Unlocks' time zone, and Reset to go back to the defaults. Every change is saved and reaches the open
+overlay pages in OBS straight away. An option in a page's URL wins over the setting. Each page also shows its
+URL with Copy, the suggested OBS Browser source size, and **Open preview**, which opens the page in your
+browser with sample data (the live page in OBS never shows samples). The Achievement List follows the set
+picked on the dashboard, unless its URL has `set=`.
+
+Not there yet: password sign-in, the Alerts settings and custom alert videos, the language picker,
 auto start, updates and installers (see STORY-014 in [TASKS.md](TASKS.md)).
 
 ## Repository Layout
