@@ -259,7 +259,7 @@ public class ControlPageTests : PageFixture
     {
         await OpenAsync("index.html");
 
-        string[] pages = { "alerts", "progress", "focus", "achievements", "recent", "user", "media" };
+        string[] pages = { "alerts", "progress", "focus", "achievements", "recent", "user", "media", "gameinfo" };
         await Expect(Page.Locator("#overlays code[data-path]")).ToHaveTextAsync(pages.Select(p => Origin + "/" + p + ".html").ToArray());
         await ShotAsync();
     }

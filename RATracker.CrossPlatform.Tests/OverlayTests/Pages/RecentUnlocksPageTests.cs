@@ -1,3 +1,4 @@
+using Microsoft.Playwright;
 using RATracker.Models;
 using static Microsoft.Playwright.Assertions;
 
@@ -80,6 +81,42 @@ public class RecentUnlocksPageTests : PageFixture
         // Older than a week: the viewer's date (21 Nov 20:00 UTC is 22 Nov in Tokyo).
         await Expect(Page.Locator(".row .time")).ToHaveTextAsync(new[] { "Just now", "5m ago", "3h ago", "2d ago", "Nov 22, 2026" });
         await ShotAsync();
+    }
+
+    // The app's Recent Unlocks time zone: automatic (the browser's, here Tokyo), or a chosen one. Windows saves its
+    // own ids, which the host turns into the browser's; macOS and Linux save IANA ids.
+    [Test]
+    public async Task Recent_AChosenTimeZone_ChangesTheDateOfAnOldUnlock()
+    {
+        // 1 Nov 23:30 UTC: 2 Nov in Tokyo and in Auckland (UTC+13), still 1 Nov in Honolulu (UTC-10).
+        Hub.PublishGame(GameEarnedAt((104, new DateTime(2026, 11, 1, 23, 30, 0, DateTimeKind.Utc))));
+        await OpenAtNowAsync("recent.html");
+        ILocator date = Page.Locator(".row .time").Last;
+        await Expect(date).ToHaveTextAsync("Nov 2, 2026");
+
+        PushSettings(s => (s.RecentUnlocksAutoDetectTimezone, s.RecentUnlocksTimezoneId) = (false, "Hawaiian Standard Time"));
+        await Expect(date).ToHaveTextAsync("Nov 1, 2026");
+        await Expect(Page.Locator(".row .time").First).ToHaveTextAsync("45m ago"); // a recent one says how long ago, in any zone
+        await ShotAsync("Honolulu");
+
+        PushSettings(s => (s.RecentUnlocksAutoDetectTimezone, s.RecentUnlocksTimezoneId) = (false, "Pacific/Auckland"));
+        await Expect(date).ToHaveTextAsync("Nov 2, 2026");
+
+        PushSettings(s => (s.RecentUnlocksAutoDetectTimezone, s.RecentUnlocksTimezoneId) = (true, "Hawaiian Standard Time"));
+        await Expect(Page.Locator(".row .time").Last).ToHaveTextAsync("Nov 2, 2026"); // automatic again: the saved zone is ignored
+    }
+
+    [TestCase("Pacific/Honolulu", "Nov 1, 2026")]
+    [TestCase("Not/AZone", "Nov 2, 2026")] // one the browser doesn't know: its own
+    public async Task Recent_TimeZoneInTheUrl_BeatsTheApps(string zone, string shown)
+    {
+        Hub.PublishGame(GameEarnedAt((104, new DateTime(2026, 11, 1, 23, 30, 0, DateTimeKind.Utc))));
+        PushSettings(s => (s.RecentUnlocksAutoDetectTimezone, s.RecentUnlocksTimezoneId) = (false, "Pacific/Auckland"));
+
+        await OpenAtNowAsync("recent.html?timeZone=" + Uri.EscapeDataString(zone));
+
+        await Page.WaitForFunctionAsync("() => Object.keys(pushed).length > 0");
+        await Expect(Page.Locator(".row .time").Last).ToHaveTextAsync(shown);
     }
 
     [Test]

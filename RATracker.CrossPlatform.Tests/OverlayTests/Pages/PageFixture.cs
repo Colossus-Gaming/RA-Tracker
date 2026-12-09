@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using Microsoft.Playwright;
 using RATracker.Overlays;
+using RATracker.WPF.Models;
 
 namespace RATracker.Tests.OverlayTests.Pages;
 
@@ -28,6 +29,7 @@ public abstract class PageFixture
     private readonly string _locale;
     private readonly bool _hostPerTest;
     private readonly List<string> _problems = new();
+    private bool _pushedSettings;
     private IPlaywright? _playwright;
     private IBrowser? _browser;
     private LiveHost? _host;
@@ -107,6 +109,11 @@ public abstract class PageFixture
     public async Task CloseContext()
     {
         await Context.CloseAsync();
+        if (_pushedSettings && !_hostPerTest)
+        {
+            Hub.PublishSettings(new AppSettings()); // the next test's pages start from the defaults
+            _pushedSettings = false;
+        }
         if (_hostPerTest)
         {
             await _host!.DisposeAsync();
@@ -116,6 +123,18 @@ public abstract class PageFixture
         {
             Assert.That(_problems, Is.Empty, "the page went off the host, opened a dialog or threw");
         }
+    }
+
+    /// <summary>
+    /// Pushes overlay settings to the pages, as the app does on every change: the defaults, changed by
+    /// <paramref name="change"/>. <paramref name="set"/> is the app's set picker (null: the core set).
+    /// </summary>
+    protected void PushSettings(Action<AppSettings>? change = null, string? set = null)
+    {
+        AppSettings settings = new();
+        change?.Invoke(settings);
+        _pushedSettings = true;
+        Hub.PublishSettings(settings, set);
     }
 
     /// <summary>Another page in this test's context, watched like the first.</summary>

@@ -95,6 +95,53 @@ public class AchievementListPageTests : PageFixture
         await ShotAsync();
     }
 
+    // As the WPF overlay followed the dashboard's set picker. A set in the URL fixes the source to that set.
+    [Test]
+    public async Task List_FollowsTheAppsSetPicker_UnlessTheUrlNamesASet()
+    {
+        UserGameProgress game = SampleData.Game();
+        foreach (Achievement a in game.Achievements.Where(a => a.SetType == AchievementSetType.Bonus))
+        {
+            a.SetName = "Hard Mode";
+        }
+        Hub.PublishGame(game);
+        IPage core = await NewPageAsync();
+        await OpenAsync("achievements.html");
+        await OpenAsync("achievements.html?set=core", core);
+        await ExpectBadgesAsync("101.png,102.png,103.png,104_lock.png,105_lock.png,106_lock.png");
+
+        PushSettings(set: "Hard Mode"); // picked in the app
+
+        await ExpectBadgesAsync("201.png,202_lock.png");
+        await ShotAsync("bonus");
+        await core.WaitForFunctionAsync("() => pushed.set === 'Hard Mode'");
+        await Expect(core.Locator("#grid .badge")).ToHaveCountAsync(6);
+
+        PushSettings(); // the core set again
+        await ExpectBadgesAsync("101.png,102.png,103.png,104_lock.png,105_lock.png,106_lock.png");
+    }
+
+    [Test]
+    public async Task List_Order_FollowsTheAppsUnlockedFirst_UnlessTheUrlSetsIt()
+    {
+        UserGameProgress game = SampleData.Game();
+        game.Achievements.Single(a => a.Id == 101).DateEarned = null;
+        game.Achievements.Single(a => a.Id == 104).DateEarned = Earned;
+        Hub.PublishGame(game);
+        IPage unlockedFirst = await NewPageAsync();
+        await OpenAsync("achievements.html");
+        await OpenAsync("achievements.html?order=unlocked", unlockedFirst);
+        await ExpectBadgesAsync("102.png,103.png,104.png,101_lock.png,105_lock.png,106_lock.png");
+
+        PushSettings(s => s.AchievementListOverlay.UnlockedFirst = false);
+
+        await ExpectBadgesAsync("101_lock.png,102.png,103.png,104.png,105_lock.png,106_lock.png");
+        await unlockedFirst.WaitForFunctionAsync("() => pushed.unlockedFirst === false");
+        Assert.That(await unlockedFirst.EvaluateAsync<string>("() => [...document.querySelectorAll('#grid .tile')].sort((a, b) => a.style.order - b.style.order)"
+            + ".map(t => t.querySelector('img').getAttribute('src').split('/').pop()).join()"),
+            Is.EqualTo("102.png,103.png,104.png,101_lock.png,105_lock.png,106_lock.png"));
+    }
+
     [TestCase("", 64, 4)]
     [TestCase("?size=48", 48, 4)]
     [TestCase("?spacing=0", 64, 0)]

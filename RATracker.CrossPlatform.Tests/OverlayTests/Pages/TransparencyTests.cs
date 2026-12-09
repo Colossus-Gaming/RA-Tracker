@@ -16,6 +16,7 @@ public class TransparencyTests : PageFixture
     [TestCase("recent.html", "#panel .row")]
     [TestCase("user.html", "#box")]
     [TestCase("media.html", "#panel.in")]
+    [TestCase("gameinfo.html", "#box")]
     public async Task OverlayPage_IsTransparent_AroundWhatItDraws(string page, string drawn)
     {
         Hub.PublishGame(SampleData.Game());

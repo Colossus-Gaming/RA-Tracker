@@ -1,7 +1,9 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Threading.Channels;
 using RATracker.Models;
 using RATracker.Overlays;
+using RATracker.WPF.Models;
 using RATracker.WPF.Services;
 
 OverlayApp.Build(args).Run();
@@ -131,11 +133,13 @@ namespace RATracker.Overlays
 
     /// <summary>
     /// Fans tracker events out to every open overlay page as server-sent events, and writes the
-    /// stream-label files when they are switched on.
+    /// stream-label files when they are switched on. The tracker's thread, the app's UI thread and web requests
+    /// all change it: the game, user and focus change under one lock, so the focus is always one of the game's.
     /// </summary>
     public sealed class OverlayHub
     {
         private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+        private readonly object _state = new();
         private readonly object _gate = new();
         private readonly List<Channel<string>> _clients = new();
         // The latest game and user, replayed to a page when it connects (OBS reloads sources on scene changes).
@@ -145,7 +149,12 @@ namespace RATracker.Overlays
         private UserSummary? _user;
         private Achievement? _focus;
 
-        public OverlayHub() => _labels.IsEnabled = SettingsService.Instance.Settings.EnableStreamLabels;
+        /// <summary>Starts with the saved overlay settings, which a page gets as soon as it connects.</summary>
+        public OverlayHub()
+        {
+            _labels.IsEnabled = SettingsService.Instance.Settings.EnableStreamLabels;
+            PublishSettings(SettingsService.Instance.Settings);
+        }
 
         public string Status { get => _status; set => SetStatus(ref _status, value); }
         public string? UserName { get; set; }
@@ -158,7 +167,8 @@ namespace RATracker.Overlays
         /// <summary>
         /// Raised, on the thread that made the change, with the event type: "status" when <see cref="Status"/>
         /// or <see cref="PollFailed"/> changes, and the type of everything published ("game", "user", "focus",
-        /// "unlock", "mastery"). Read the new state from the properties below.
+        /// "unlock", "mastery", "settings"). Read the new state from the properties below. Don't wait on another
+        /// thread from a handler: it may run while the hub holds its lock.
         /// </summary>
         public event EventHandler<string>? Changed;
 
@@ -222,6 +232,14 @@ namespace RATracker.Overlays
 
         public void PublishGame(UserGameProgress? game)
         {
+            lock (_state)
+            {
+                PublishGameLocked(game);
+            }
+        }
+
+        private void PublishGameLocked(UserGameProgress? game)
+        {
             bool newGame = game?.GameId != _game?.GameId;
             _game = game;
             if (game != null)
@@ -236,6 +254,9 @@ namespace RATracker.Overlays
                     total = game.TotalAchievements,
                     earnedPoints = game.EarnedPoints,
                     totalPoints = game.TotalPoints,
+                    // Summed from the achievements, as the WPF app's GameInfo does: not every API fills the game's own.
+                    earnedTruePoints = game.Achievements.Where(a => a.DateEarned != null).Sum(a => a.TrueRatio),
+                    totalTruePoints = game.Achievements.Sum(a => a.TrueRatio),
                     percent = Math.Round(game.CompletionPercentage, 2),
                     publisher = game.Publisher,
                     developer = game.Developer,
@@ -296,19 +317,28 @@ namespace RATracker.Overlays
         /// <summary>Focuses a locked achievement of the current game; false when there is no such one.</summary>
         public bool SetFocus(int id)
         {
-            Achievement? achievement = _game?.Achievements.FirstOrDefault(a => a.Id == id && a.DateEarned == null);
-            if (achievement != null)
+            lock (_state)
             {
-                PublishFocus(achievement);
+                Achievement? achievement = _game?.Achievements.FirstOrDefault(a => a.Id == id && a.DateEarned == null);
+                if (achievement != null)
+                {
+                    PublishFocus(achievement);
+                }
+                return achievement != null;
             }
-            return achievement != null;
         }
 
         /// <summary>
         /// Moves the focus after the focused achievement was unlocked, to the one the user's refocus
         /// setting picks (AchievementTrackingService.FindNextFocus).
         /// </summary>
-        public void Refocus(Achievement? next) => PublishFocus(next);
+        public void Refocus(Achievement? next)
+        {
+            lock (_state)
+            {
+                PublishFocus(next);
+            }
+        }
 
         private bool IsLocked(int id) => _game?.Achievements.Any(a => a.Id == id && a.DateEarned == null) == true;
 
@@ -322,28 +352,37 @@ namespace RATracker.Overlays
 
         public void PublishUser(UserSummary user)
         {
-            _user = user;
-            UserName = user.UserName;
-            Publish("user", new { name = user.UserName, points = user.TotalPoints, truePoints = user.TotalTruePoints, rank = user.Rank, motto = user.Motto, picture = user.UserPic }, replay: true);
-            _labels.WriteUserInfoLabels(user);
+            lock (_state)
+            {
+                _user = user;
+                UserName = user.UserName;
+                Publish("user", new { name = user.UserName, points = user.TotalPoints, truePoints = user.TotalTruePoints, rank = user.Rank, motto = user.Motto, picture = user.UserPic }, replay: true);
+                _labels.WriteUserInfoLabels(user);
+            }
         }
 
         /// <summary>A real unlock: the alert, and the alert labels.</summary>
         public object PublishUnlock(Achievement achievement)
         {
-            object card = Card(achievement);
-            Publish("unlock", card);
-            _labels.WriteAlertLabels(achievement, LabelSet(achievement));
-            return card;
+            lock (_state)
+            {
+                object card = Card(achievement);
+                Publish("unlock", card);
+                _labels.WriteAlertLabels(achievement, LabelSet(achievement));
+                return card;
+            }
         }
 
         /// <summary>A real mastery: the alert, and the alert labels.</summary>
         public object PublishMastery(GameInfo game, int achievements, int points)
         {
-            object card = MasteryCard(game, achievements, points);
-            Publish("mastery", card);
-            _labels.WriteAlertLabels(game);
-            return card;
+            lock (_state)
+            {
+                object card = MasteryCard(game, achievements, points);
+                Publish("mastery", card);
+                _labels.WriteAlertLabels(game);
+                return card;
+            }
         }
 
         private static object MasteryCard(GameInfo game, int achievements, int points) =>
@@ -355,6 +394,14 @@ namespace RATracker.Overlays
         /// </summary>
         public object PublishTestUnlock()
         {
+            lock (_state)
+            {
+                return PublishTestUnlockLocked();
+            }
+        }
+
+        private object PublishTestUnlockLocked()
+        {
             Achievement sample = _focus
                 ?? _game?.Achievements.Where(a => a.DateEarned != null).OrderByDescending(a => a.DateEarned).FirstOrDefault()
                 ?? new Achievement { Title = "Test Achievement", Description = "This is what an unlock looks like.", Points = 10 };
@@ -365,24 +412,68 @@ namespace RATracker.Overlays
 
         public object PublishTestMastery()
         {
-            object card = _game == null
-                ? MasteryCard(new GameInfo { Title = "Test Game", ConsoleName = "Console" }, 50, 400)
-                : MasteryCard(AchievementTrackingService.CreateGameInfoFromProgress(_game), _game.TotalAchievements, _game.TotalPoints);
-            Publish("mastery", card);
-            return card;
+            lock (_state)
+            {
+                object card = _game == null
+                    ? MasteryCard(new GameInfo { Title = "Test Game", ConsoleName = "Console" }, 50, 400)
+                    : MasteryCard(AchievementTrackingService.CreateGameInfoFromProgress(_game), _game.TotalAchievements, _game.TotalPoints);
+                Publish("mastery", card);
+                return card;
+            }
         }
 
         /// <summary>Switches the stream-label files on or off; on writes everything now.</summary>
         public void EnableLabels(bool enabled)
         {
-            _labels.IsEnabled = enabled;
-            if (enabled)
+            lock (_state)
             {
-                if (_user != null) _labels.WriteUserInfoLabels(_user);
-                WriteGameLabels();
-                _labels.WriteFocusLabels(_focus, LabelSet(_focus));
+                _labels.IsEnabled = enabled;
+                if (enabled)
+                {
+                    if (_user != null) _labels.WriteUserInfoLabels(_user);
+                    WriteGameLabels();
+                    _labels.WriteFocusLabels(_focus, LabelSet(_focus));
+                }
             }
         }
+
+        /// <summary>Empties the stream-label files (while they are on), as the WPF app's Stop does.</summary>
+        public void ClearLabels()
+        {
+            lock (_state)
+            {
+                _labels.ClearAllLabels();
+            }
+        }
+
+        /// <summary>
+        /// Sends the overlay pages their settings; a page that connects later gets the latest. <paramref name="set"/>
+        /// is the set the Achievement List shows, the app's set picker: a set's name, or null for the core set.
+        /// </summary>
+        public void PublishSettings(AppSettings settings, string? set = null)
+        {
+            JsonObject recent = JsonSerializer.SerializeToNode(settings.RecentUnlocksOverlay, Json)!.AsObject();
+            recent["timeZone"] = settings.RecentUnlocksAutoDetectTimezone ? null : IanaTimeZone(settings.RecentUnlocksTimezoneId);
+            JsonObject achievements = JsonSerializer.SerializeToNode(settings.AchievementListOverlay, Json)!.AsObject();
+            achievements["set"] = set;
+            Publish("settings", new
+            {
+                focus = settings.FocusOverlay,
+                user = settings.UserInfoOverlay,
+                gameinfo = settings.GameInfoOverlay,
+                progress = settings.GameProgressOverlay,
+                recent,
+                achievements,
+                media = settings.RelatedMediaOverlay,
+            }, replay: true);
+        }
+
+        /// <summary>
+        /// The browser's (Intl) name for a saved time zone: Windows saves its own ids ("Tokyo Standard Time"),
+        /// macOS and Linux IANA ones already. Null for none.
+        /// </summary>
+        public static string? IanaTimeZone(string? id) =>
+            string.IsNullOrWhiteSpace(id) ? null : TimeZoneInfo.TryConvertWindowsIdToIanaId(id, out string? iana) ? iana : id;
 
         // Game info, progress and the recent unlocks (newest first), as MainViewModel.WriteAllStreamLabels.
         // StreamLabelService does nothing while labels are off.
@@ -458,6 +549,8 @@ namespace RATracker.Overlays
                     }
                     else
                     {
+                        // Once the last poll has finished, so none writes them again.
+                        _hub.ClearLabels();
                         _hub.PollFailed = false;
                         _hub.Status = "Stopped.";
                         await Task.Delay(Timeout.Infinite, run.Token);

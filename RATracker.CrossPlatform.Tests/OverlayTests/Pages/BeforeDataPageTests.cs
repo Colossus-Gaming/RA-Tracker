@@ -32,6 +32,7 @@ public class BeforeDataPageTests : PageFixture
     [TestCase("recent.html", "#panel .row")]
     [TestCase("user.html", "#box")]
     [TestCase("media.html", "#panel.in")]
+    [TestCase("gameinfo.html", "#box")]
     public async Task OverlayPage_DrawsNothingBeforeData_ThenShowsTheFirst(string page, string drawn)
     {
         await OpenAsync(page);

@@ -70,7 +70,7 @@ public class UserInfoPageTests : PageFixture
         await OpenAsync("user.html?" + row + "=0");
 
         await Expect(Page.Locator("#box")).ToBeVisibleAsync();
-        await Expect(Page.Locator("#" + row)).ToHaveCountAsync(0);
+        await Expect(Page.Locator("#" + row)).ToBeHiddenAsync();
         foreach (string other in Rows.Where(r => r != row))
         {
             await Expect(Page.Locator("#" + other + " .value")).Not.ToBeEmptyAsync();

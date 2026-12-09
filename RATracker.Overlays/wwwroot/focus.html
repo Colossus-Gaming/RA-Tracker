@@ -3,9 +3,11 @@
   Focus overlay: the achievement the streamer is going for, as a banner. Hidden while nothing is focused.
   Recommended OBS source: 1400 x 350. The layout is the WPF 700 x 175 banner, scaled to fit the source's
   height (and width); a wider source stretches the banner, as widening the WPF window did.
-  Query parameters (defaults are the WPF app's):
-    ?hide=badge,title,line,points,description   parts to leave out (default: show all)
+  Options, set in the app's Overlay Settings or as query parameters, which win (defaults are the WPF app's):
+    ?hide=badge,title,line,points,description   parts to leave out (default: show all; this list overrides the
+                                                app's show/hide boxes, as does ?badge=0 for a single part)
     ?titleSize=26  ?pointsSize=36  ?descriptionSize=16   font sizes, in px of the 175 px tall banner
+    ?badgeSize=140 ?badgeRadius=5  ?radius=8  ?margin=5  ?spacing=15  ?lineHeight=4  ?lineMargin=8   likewise
 -->
 <html lang="en">
 <head>
@@ -15,16 +17,17 @@
 <style>
   /* One --u is one px of the WPF 700 x 175 banner. */
   :root { --u: min(calc(100vh / 175), calc(100vw / 700)); --out: cubic-bezier(.33, 1, .68, 1); }
-  #focus { position: absolute; top: calc(5 * var(--u)); left: calc(5 * var(--u)); right: calc(5 * var(--u));
-           height: calc(165 * var(--u)); box-sizing: border-box; display: flex; align-items: center;
-           gap: calc(15 * var(--u)); padding: calc(10 * var(--u)); opacity: 0;
-           background: rgba(50, 50, 50, .78); border: calc(3 * var(--u)) solid #ffd700; border-radius: calc(8 * var(--u));
+  #focus { position: absolute; top: calc(var(--margin) * var(--u)); left: calc(var(--margin) * var(--u)); right: calc(var(--margin) * var(--u));
+           height: calc((175 - 2 * var(--margin)) * var(--u)); box-sizing: border-box; display: flex; align-items: center;
+           gap: calc(var(--spacing) * var(--u)); padding: calc(10 * var(--u)); opacity: 0;
+           background: rgba(50, 50, 50, .78); border: calc(3 * var(--u)) solid #ffd700; border-radius: calc(var(--radius) * var(--u));
            box-shadow: calc(2 * var(--u)) calc(2 * var(--u)) calc(15 * var(--u)) rgba(0, 0, 0, .6);
            /* The WPF outline: the text drawn black, offset 2 px in eight directions. */
            --s: calc(2 * var(--u)); --n: calc(-2 * var(--u));
            text-shadow: var(--n) var(--n) #000, 0 var(--n) #000, var(--s) var(--n) #000, var(--n) 0 #000,
                         var(--s) 0 #000, var(--n) var(--s) #000, 0 var(--s) #000, var(--s) var(--s) #000; }
-  #badge { flex: none; width: calc(140 * var(--u)); height: calc(140 * var(--u)); border-radius: calc(5 * var(--u)); object-fit: cover; }
+  #badge { flex: none; width: calc(var(--badgeSize) * var(--u)); height: calc(var(--badgeSize) * var(--u));
+           border-radius: calc(var(--badgeRadius) * var(--u)); object-fit: cover; }
   #content { flex: 1; min-width: 0; align-self: stretch; display: flex; flex-direction: column; }
   #title { display: flex; align-items: center; }
   /* Padding keeps the outline inside the ellipsis clip. */
@@ -32,7 +35,8 @@
           padding: var(--s); margin: var(--n); font-size: calc(var(--titleSize) * var(--u)); font-weight: 700; }
   #set { flex: none; margin-left: calc(10 * var(--u)); padding: calc(2 * var(--u)) calc(8 * var(--u));
          background: #3b82f6; border-radius: calc(4 * var(--u)); font-size: calc(12 * var(--u)); font-weight: 600; text-shadow: none; }
-  #line { flex: none; height: calc(4 * var(--u)); margin: calc(8 * var(--u)) 0; background: #ffd700; border-radius: calc(2 * var(--u)); }
+  #line { flex: none; height: calc(var(--lineHeight) * var(--u)); margin: calc(var(--lineMargin) * var(--u)) 0; background: #ffd700;
+          border-radius: calc(var(--lineHeight) / 2 * var(--u)); }
   #body { flex: 1; display: flex; align-items: center; }
   #points { align-self: flex-end; margin-right: calc(10 * var(--u)); font-size: calc(var(--pointsSize) * var(--u)); font-weight: 700; line-height: 1; }
   #description { flex: 1; font-size: calc(var(--descriptionSize) * var(--u)); line-height: 1.25; }
@@ -68,14 +72,16 @@
 </div>
 <script src="overlay.js"></script>
 <script>
-  const params = new URLSearchParams(location.search);
   const $ = id => document.getElementById(id);
-  for (const [name, size] of [['titleSize', 26], ['pointsSize', 36], ['descriptionSize', 16]]) {
-    document.documentElement.style.setProperty('--' + name, Number(params.get(name)) || size);
-  }
-  for (const part of (params.get('hide') || '').split(',')) {
-    const el = $(part.trim());
-    if (el) el.style.display = 'none';
+  const sizes = { titleSize: 26, pointsSize: 36, descriptionSize: 16, badgeSize: 140, badgeRadius: 5, radius: 8, margin: 5,
+                  spacing: 15, lineHeight: 4, lineMargin: 8 };
+
+  function apply() {
+    for (const [name, size] of Object.entries(sizes)) document.documentElement.style.setProperty('--' + name, option(name, size));
+    const hide = query.has('hide') ? query.get('hide').split(',').map(part => part.trim()) : null;
+    for (const part of ['badge', 'title', 'line', 'points', 'description']) {
+      $(part).style.display = (hide ? hide.includes(part) : !option(part, true)) ? 'none' : '';
+    }
   }
 
   const focus = $('focus');
@@ -101,7 +107,7 @@
   }
 
   // One change at a time, so a quick Set Focus doesn't cut a transition short.
-  listen({ focus: a => { shown = shown.then(() => show(a)); } });
+  listen({ focus: a => { shown = shown.then(() => show(a)); } }, { page: 'focus', apply });
 </script>
 </body>
 </html>

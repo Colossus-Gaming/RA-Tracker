@@ -25,19 +25,19 @@
 <script src="overlay.js"></script>
 <script>
   // Recommended OBS source size: 400 x 200 (the WPF window's default). The box fills whatever size you give it.
+  // Options, set in the app's Overlay Settings or as query parameters, which win:
   // ?rank=0 ?points=0 ?truePoints=0 ?ratio=0 hide that row (all shown by default).
   // ?labelSize=18 ?valueSize=24 set the label and value font sizes in px.
-  const params = new URLSearchParams(location.search);
   const $ = id => document.getElementById(id);
-  const style = document.documentElement.style;
-  style.setProperty('--label-size', (Number(params.get('labelSize')) || 18) + 'px');
-  style.setProperty('--value-size', (Number(params.get('valueSize')) || 24) + 'px');
-  for (const row of ['rank', 'points', 'truePoints', 'ratio']) {
-    if (params.get(row) === '0') $(row).remove();
+  function apply() {
+    const style = document.documentElement.style;
+    style.setProperty('--label-size', option('labelSize', 18) + 'px');
+    style.setProperty('--value-size', option('valueSize', 24) + 'px');
+    for (const row of ['rank', 'points', 'truePoints', 'ratio']) $(row).style.display = option(row, true) ? '' : 'none';
   }
 
   // Like the WPF overlay, values are replaced in place, without animation (the user event repeats every 30 s).
-  const set = (row, text) => { if ($(row)) $(row).querySelector('.value').textContent = text; };
+  const set = (row, text) => { $(row).querySelector('.value').textContent = text; };
   listen({
     user: u => {
       $('box').style.display = 'flex';
@@ -46,7 +46,7 @@
       set('truePoints', u.truePoints.toLocaleString());
       set('ratio', (u.points ? u.truePoints / u.points : 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
     },
-  });
+  }, { page: 'user', apply });
 </script>
 </body>
 </html>

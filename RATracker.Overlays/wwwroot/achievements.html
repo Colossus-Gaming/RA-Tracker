@@ -6,8 +6,10 @@
   ?size=64         badge size in px
   ?spacing=4       space around each badge in px
   ?order=unlocked  earned badges first; order=display keeps RetroAchievements' display order
-  ?set=core        which set of a multi-set game: a set's name, or a type such as Bonus (falls back to core)
+  ?set=core        which set of a multi-set game: a set's name, or a type such as Bonus (falls back to core).
+                   Without it the list follows the set picked in the app, as the WPF overlay did.
   ?scroll=0        seconds per page when the list is longer than the box; 0 keeps it still
+  The app's Overlay Settings set the size, the spacing and the order (Unlocked first) too; a query parameter wins.
 -->
 <html lang="en">
 <head>
@@ -31,6 +33,7 @@
   .badge { display: block; width: var(--size); height: var(--size); object-fit: cover;
            border: 2px solid #272727; border-radius: 3px; }
   .earned .badge { border-color: #ffd700; }
+  .tile:not(.earned) .badge { filter: grayscale(1); } /* a _lock.png is grey already; the preview's pictures aren't */
   /* Live unlock: a card flip (the badge turns to colour edge-on), then a gold glow. */
   .badge.flip { animation: flip .6s, glow .7s .3s; }
   @keyframes flip { from { animation-timing-function: ease-in; } 50% { transform: scaleX(0); animation-timing-function: ease-out; } }
@@ -41,15 +44,25 @@
 <div id="panel"><div id="grid"></div></div>
 <script src="overlay.js"></script>
 <script>
-  const q = new URLSearchParams(location.search);
-  const size = Number(q.get('size')) || 64;
-  const spacing = q.has('spacing') ? Number(q.get('spacing')) || 0 : 4;
-  const unlockedFirst = q.get('order') !== 'display';
-  const set = (q.get('set') || 'core').toLowerCase();
-  const scroll = Number(q.get('scroll')) || 0;
-  const tile = size + 4 + 2 * spacing;
-  document.documentElement.style.setProperty('--size', size + 'px');
-  document.documentElement.style.setProperty('--gap', spacing + 'px');
+  let unlockedFirst = true;
+  let set = 'core';
+  let tile = 0;       // a badge's grid cell, in px
+  let scroller;
+  let game = null;    // the latest game event
+
+  function apply() {
+    const size = option('size', 64), spacing = option('spacing', 4);
+    tile = size + 4 + 2 * spacing;
+    document.documentElement.style.setProperty('--size', size + 'px');
+    document.documentElement.style.setProperty('--gap', spacing + 'px');
+    unlockedFirst = option('order', option('unlockedFirst', true) ? 'unlocked' : 'display') !== 'display';
+    set = String(option('set', 'core')).toLowerCase();
+    clearInterval(scroller);
+    const scroll = option('scroll', 0);
+    if (scroll > 0) scroller = setInterval(page, scroll * 1000);
+    if (game) show(game); // another set, perhaps
+    sort(false);
+  }
 
   const panel = document.getElementById('panel');
   const grid = document.getElementById('grid');
@@ -107,6 +120,7 @@
 
   // The game event repeats every poll: rebuild only for a new game or set, otherwise touch what changed.
   function show(g) {
+    game = g;
     const list = pick(g);
     panel.style.display = list.length ? 'block' : 'none';
     const ids = list.map(a => a.id).join();
@@ -121,16 +135,16 @@
     }
   }
 
-  if (scroll > 0) setInterval(() => {
+  function page() {
     const rows = Math.max(1, Math.floor(grid.clientHeight / tile));
     const atEnd = grid.scrollTop + grid.clientHeight >= grid.scrollHeight - 1;
     grid.scrollTo({ top: atEnd ? 0 : grid.scrollTop + rows * tile, behavior: 'smooth' });
-  }, scroll * 1000);
+  }
 
   listen({
     game: show,
     unlock: a => { const t = tiles.get(a.id); if (t && !t.earned) unlock(t); },
-  });
+  }, { page: 'achievements', apply });
 </script>
 </body>
 </html>

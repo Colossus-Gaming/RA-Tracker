@@ -38,26 +38,37 @@ the game and your progress, the focus, recent unlocks and the latest alert.</p>
 <p>In OBS, add a <b>Browser</b> source for each overlay and paste its URL. Leave the custom CSS as it is: the pages
 are already transparent.</p>
 <p>Each URL takes options after a <code>?</code>, joined with <code>&amp;</code>, for example
-<code>/focus.html?hide=description&amp;titleSize=30</code>. Colours are hex without the <code>#</code>.</p>
+<code>/focus.html?hide=description&amp;titleSize=30</code>. Colours are hex without the <code>#</code>. The desktop app's
+Overlay Settings set most of these and update open pages at once; an option in the URL wins over the app's.</p>
 <table id="overlays">
   <tr><th align="left">Overlay</th><th align="left">URL</th><th align="left">OBS size</th><th align="left">Options</th></tr>
   <tr><td>Alerts</td><td><code data-path="/alerts.html"></code></td><td>800 × 200</td>
       <td><code>seconds</code> on screen (7)</td></tr>
-  <tr><td>Game Progress</td><td><code data-path="/progress.html"></code></td><td>600 × 120</td><td></td></tr>
+  <tr><td>Game Progress</td><td><code data-path="/progress.html"></code></td><td>600 × 280</td>
+      <td><code>achievements=0</code>, <code>points=0</code>, <code>truePoints=0</code>, <code>ratio=0</code>,
+      <code>completed=0</code> hide a row; <code>labelSize</code> (18), <code>valueSize</code> (24)</td></tr>
   <tr><td>Focus</td><td><code data-path="/focus.html"></code></td><td>1400 × 350</td>
       <td><code>hide</code> any of <code>badge,title,line,points,description</code>; <code>titleSize</code> (26),
-      <code>pointsSize</code> (36), <code>descriptionSize</code> (16)</td></tr>
+      <code>pointsSize</code> (36), <code>descriptionSize</code> (16), <code>badgeSize</code> (140), <code>badgeRadius</code> (5),
+      <code>radius</code> (8), <code>margin</code> (5), <code>spacing</code> (15), <code>lineHeight</code> (4),
+      <code>lineMargin</code> (8), in px of a 700 × 175 banner</td></tr>
   <tr><td>Achievement List</td><td><code data-path="/achievements.html"></code></td><td>640 × 488</td>
       <td><code>size</code> badge px (64), <code>spacing</code> (4), <code>order=display</code> to keep the site's order,
       <code>set</code> name or type (core), <code>scroll</code> seconds per page (0 = still)</td></tr>
   <tr><td>Recent Unlocks</td><td><code data-path="/recent.html"></code></td><td>450 × 500</td>
       <td><code>count</code> (5), <code>scale</code> (1), <code>color</code> (ffffff), <code>accent</code> (ffd700),
-      <code>bg</code> (323232c8), <code>border=0</code></td></tr>
+      <code>bg</code> (323232c8), <code>border=0</code>; <code>badgeSize</code> (64), <code>spacing</code> (10),
+      <code>titleSize</code> (16), <code>dateSize</code> (12), <code>pointsSize</code> (18); <code>timeZone</code> for dates
+      (the browser's), such as <code>Europe/Berlin</code></td></tr>
   <tr><td>User Info</td><td><code data-path="/user.html"></code></td><td>400 × 200</td>
       <td><code>rank=0</code>, <code>points=0</code>, <code>truePoints=0</code>, <code>ratio=0</code> hide a row;
       <code>labelSize</code> (18), <code>valueSize</code> (24)</td></tr>
   <tr><td>Related Media</td><td><code data-path="/media.html"></code></td><td>640 × 480</td>
       <td><code>image</code>: boxArt, title, ingame or icon (boxArt); <code>radius</code> (8), <code>imageRadius</code> (5)</td></tr>
+  <tr><td>Game Info</td><td><code data-path="/gameinfo.html"></code></td><td>500 × 320</td>
+      <td><code>badge=0</code>, <code>title=0</code>, <code>console=0</code>, <code>developer=0</code>, <code>publisher=0</code>,
+      <code>genre=0</code>, <code>released=0</code> hide a part; <code>badgeSize</code> (96), <code>labelSize</code> (16),
+      <code>valueSize</code> (18), <code>titleSize</code> (22)</td></tr>
 </table>
 <p><button data-test="unlock">Test unlock</button> <button data-test="mastery">Test mastery</button></p>
 

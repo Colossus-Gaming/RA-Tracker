@@ -7,15 +7,19 @@
   The current game's most recent unlocks, newest first. OBS Browser source: 450 x 500.
   Query parameters (colours as hex without #, or a CSS colour name):
     count=5          how many unlocks to list
-    scale=1          size of badges, text and spacing (1 = 64 px badges, 16 px titles)
+    scale=1          size of badges, text and spacing (1 = the sizes below as they are)
     color=ffffff     text colour
     accent=ffd700    border and separator colour
     bg=323232c8      panel background (RRGGBBAA)
     border=1         0 hides the border
+  These are also set in the app's Overlay Settings; a query parameter wins:
+    badgeSize=64 spacing=10 titleSize=16 dateSize=12 pointsSize=18   badge, space between rows and font sizes, in px
+    timeZone=Europe/Berlin   the zone an unlock's date is in, once it is a week old (default: the browser's)
 -->
 <link rel="stylesheet" href="overlay.css">
 <style>
-  :root { --scale: 1; --border: 3px; --color: #fff; --accent: #ffd700; --bg: #323232c8; --o: calc(1.5px * var(--scale)); }
+  :root { --scale: 1; --border: 3px; --color: #fff; --accent: #ffd700; --bg: #323232c8; --o: calc(1.5px * var(--scale));
+          --px: calc(1px * var(--scale)); }
   #panel { margin: calc(5px * var(--scale)); padding: calc(10px * var(--scale));
            background: var(--bg); border: calc(var(--border) * var(--scale)) solid var(--accent);
            border-radius: calc(8px * var(--scale)); box-shadow: 0 calc(3px * var(--scale)) calc(15px * var(--scale)) rgba(0, 0, 0, .6);
@@ -24,29 +28,43 @@
                         calc(-1 * var(--o)) var(--o) 1px #000, var(--o) var(--o) 1px #000; }
   #panel:empty { display: none; }
   .row { display: flex; align-items: center; gap: calc(10px * var(--scale));
-         margin-bottom: calc(10px * var(--scale)); padding-bottom: calc(8px * var(--scale));
+         margin-bottom: calc(var(--spacing) * var(--px)); padding-bottom: calc(8px * var(--scale));
          border-bottom: calc(2px * var(--scale)) solid var(--accent); }
   .row:last-child { margin-bottom: 0; padding-bottom: 0; border-bottom: 0; } /* lines go between rows only */
-  .badge { width: calc(64px * var(--scale)); height: calc(64px * var(--scale)); border-radius: calc(5px * var(--scale)); object-fit: cover; flex: none; }
+  .badge { width: calc(var(--badgeSize) * var(--px)); height: calc(var(--badgeSize) * var(--px)); border-radius: calc(5px * var(--scale)); object-fit: cover; flex: none; }
   .text { flex: 1; min-width: 0; }
-  .title { font-size: calc(16px * var(--scale)); font-weight: 700; line-height: 1.4; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .time { font-size: calc(12px * var(--scale)); margin-top: calc(2px * var(--scale)); }
-  .points { font-size: calc(18px * var(--scale)); font-weight: 700; }
+  .title { font-size: calc(var(--titleSize) * var(--px)); font-weight: 700; line-height: 1.4; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .time { font-size: calc(var(--dateSize) * var(--px)); margin-top: calc(2px * var(--scale)); }
+  .points { font-size: calc(var(--pointsSize) * var(--px)); font-weight: 700; }
 </style>
 </head>
 <body>
 <div id="panel"></div>
 <script src="overlay.js"></script>
 <script>
-  const query = new URLSearchParams(location.search);
-  const count = Number(query.get('count')) || 5;
-  const root = document.documentElement.style;
-  root.setProperty('--scale', Number(query.get('scale')) || 1);
-  for (const name of ['color', 'accent', 'bg']) {
-    const value = query.get(name);
-    if (value) root.setProperty('--' + name, /^[0-9a-f]{3,8}$/i.test(value) ? '#' + value : value);
+  let count = 5;
+  let timeZone; // undefined: the browser's
+
+  function apply() {
+    const root = document.documentElement.style;
+    count = option('count', 5);
+    root.setProperty('--scale', option('scale', 1));
+    for (const [name, size] of Object.entries({ badgeSize: 64, spacing: 10, titleSize: 16, dateSize: 12, pointsSize: 18 })) {
+      root.setProperty('--' + name, option(name, size));
+    }
+    for (const name of ['color', 'accent', 'bg']) {
+      const value = option(name, '');
+      if (value) root.setProperty('--' + name, /^[0-9a-f]{3,8}$/i.test(value) ? '#' + value : value);
+    }
+    root.setProperty('--border', option('border', true) ? '3px' : '0px');
+    timeZone = option('timeZone', '') || undefined;
+    try {
+      new Intl.DateTimeFormat(undefined, { timeZone });
+    } catch {
+      timeZone = undefined; // not a zone this browser knows
+    }
+    render();
   }
-  if (query.get('border') === '0') root.setProperty('--border', '0px');
 
   const panel = document.getElementById('panel');
   let earned = [];      // the game's earned achievements, newest first
@@ -64,7 +82,7 @@
     if (minutes < 60) return Math.floor(minutes) + 'm ago';
     if (minutes < 60 * 24) return Math.floor(minutes / 60) + 'h ago';
     if (minutes < 60 * 24 * 7) return Math.floor(minutes / 60 / 24) + 'd ago';
-    return when(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+    return when(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric', timeZone });
   }
 
   function row(a) {
@@ -104,7 +122,7 @@
       render();
     },
     unlock: a => { live.unshift(a); render(a.id); },
-  });
+  }, { page: 'recent', apply });
 </script>
 </body>
 </html>

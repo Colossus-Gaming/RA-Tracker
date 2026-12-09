@@ -18,16 +18,18 @@
 <div id="panel"><div id="area"><img id="art" alt=""></div></div>
 <script src="overlay.js"></script>
 <script>
-  // Query parameters (defaults are the WPF app's):
+  // Query parameters (defaults are the WPF app's); the radii are also set in the app's Overlay Settings, and a
+  // query parameter wins:
   //   ?image=boxArt     which artwork: boxArt, title (title screen), ingame (screenshot) or icon
   //   ?radius=8         corner radius of the frame, in px
   //   ?imageRadius=5    corner radius of the picture, in px
-  const params = new URLSearchParams(location.search);
-  const pick = params.get('image') || 'boxArt';
+  const pick = option('image', 'boxArt');
   const $ = id => document.getElementById(id);
   const panel = $('panel'), area = $('area'), art = $('art');
-  panel.style.borderRadius = (params.get('radius') ?? 8) + 'px';
-  art.style.borderRadius = (params.get('imageRadius') ?? 5) + 'px';
+  function apply() {
+    panel.style.borderRadius = option('radius', 8) + 'px';
+    art.style.borderRadius = option('imageRadius', 5) + 'px';
+  }
 
   // Stretch="Uniform": scale the picture up or down to fit the frame, keeping its shape and its rounded corners.
   function fit() {
@@ -51,7 +53,7 @@
       if (url !== shown) return; // another game arrived while this one faded out
       if (url) art.src = url; else art.removeAttribute('src');
     },
-  });
+  }, { page: 'media', apply });
 </script>
 </body>
 </html>

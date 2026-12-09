@@ -1,16 +1,25 @@
 <!DOCTYPE html>
+<!--
+  Game Progress: the game's icon, title, console and progress bar, then the WPF overlay's rows. OBS source: 600 x 280.
+  Options, set in the app's Overlay Settings or as query parameters, which win:
+    ?achievements=0 ?points=0 ?truePoints=0 ?ratio=0 ?completed=0   hide that row (all shown by default)
+    ?labelSize=18 ?valueSize=24                                     label and value font sizes in px
+-->
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <title>RA Tracker - Game Progress</title>
 <link rel="stylesheet" href="overlay.css">
 <style>
-  #game { display: none; align-items: center; gap: 14px; padding: 12px; }
+  #game { display: none; align-items: flex-start; gap: 14px; padding: 12px; }
   #icon { width: 72px; height: 72px; border-radius: 6px; }
   #title { font-size: 22px; font-weight: 700; }
-  #console, #points { font-size: 15px; opacity: .85; }
+  #console { font-size: 15px; opacity: .85; }
   #bar { width: 320px; height: 10px; margin: 6px 0; background: rgba(255, 255, 255, .2); border-radius: 5px; overflow: hidden; }
   #fill { height: 100%; background: #e8b923; }
+  .row { display: flex; align-items: baseline; gap: 10px; margin: 2px 0; line-height: 1.2; white-space: nowrap; }
+  .label { font-size: var(--label-size); font-weight: 700; }
+  .value { font-size: var(--value-size); }
 </style>
 </head>
 <body>
@@ -20,12 +29,24 @@
     <div id="title"></div>
     <div id="console"></div>
     <div id="bar"><div id="fill"></div></div>
-    <div id="points"></div>
+    <div class="row" id="achievements"><span class="label">Achievements:</span><span class="value"></span></div>
+    <div class="row" id="points"><span class="label">Points:</span><span class="value"></span></div>
+    <div class="row" id="truePoints"><span class="label">True Points:</span><span class="value"></span></div>
+    <div class="row" id="ratio"><span class="label">Ratio:</span><span class="value"></span></div>
+    <div class="row" id="completed"><span class="label">Completed:</span><span class="value"></span></div>
   </div>
 </div>
 <script src="overlay.js"></script>
 <script>
   const $ = id => document.getElementById(id);
+  function apply() {
+    const style = document.documentElement.style;
+    style.setProperty('--label-size', option('labelSize', 18) + 'px');
+    style.setProperty('--value-size', option('valueSize', 24) + 'px');
+    for (const row of ['achievements', 'points', 'truePoints', 'ratio', 'completed']) $(row).style.display = option(row, true) ? '' : 'none';
+  }
+
+  const set = (row, text) => { $(row).querySelector('.value').textContent = text; };
   listen({
     game: g => {
       $('game').style.display = 'flex';
@@ -35,10 +56,14 @@
       $('fill').style.width = g.percent + '%';
       // In the browser's language, as user.html: 1,875 / 3,000 and 62.5% in English, 1.875 / 3.000 and 62,5 % in German.
       const n = x => x.toLocaleString();
-      const percent = (g.percent / 100).toLocaleString(undefined, { style: 'percent', maximumFractionDigits: 2 });
-      $('points').textContent = n(g.earned) + ' / ' + n(g.total) + ' achievements · ' + n(g.earnedPoints) + ' / ' + n(g.totalPoints) + ' pts · ' + percent;
+      set('achievements', n(g.earned) + ' / ' + n(g.total));
+      set('points', n(g.earnedPoints) + ' / ' + n(g.totalPoints));
+      set('truePoints', n(g.earnedTruePoints) + ' / ' + n(g.totalTruePoints));
+      // As the WPF overlay: true points per point earned, 0.00 before any.
+      set('ratio', (g.earnedPoints ? g.earnedTruePoints / g.earnedPoints : 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
+      set('completed', (g.percent / 100).toLocaleString(undefined, { style: 'percent', maximumFractionDigits: 2 }));
     },
-  });
+  }, { page: 'progress', apply });
 </script>
 </body>
 </html>

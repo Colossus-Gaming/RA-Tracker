@@ -30,7 +30,7 @@ public class GermanPageTests : PageFixture
 
         await OpenAsync("progress.html");
 
-        await Expect(Page.Locator("#points")).ToHaveTextAsync("750 / 1.200 achievements · 18.750 / 30.000 pts · 62,5 %");
+        await Expect(Page.Locator(".row .value")).ToHaveTextAsync(new[] { "750 / 1.200", "18.750 / 30.000", "70 / 320", "0,00", "62,5 %" });
         await Expect(Page.Locator("#fill")).ToHaveCSSAsync("width", "200px"); // 62.5 % of the 320 px bar
         await ExpectNoPlaceholderAsync();
         await ShotAsync();
