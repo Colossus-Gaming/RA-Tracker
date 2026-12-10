@@ -161,8 +161,22 @@ opens the alerts page in your browser with a sample alert pinned and your video 
 the video into place, scroll on the video to scale it, and the readout gives the OBS source size the layout
 needs. Every move is saved and reaches OBS at once.
 
-Not there yet: password sign-in, the language picker,
-auto start, updates and installers (see STORY-014 in [TASKS.md](TASKS.md)).
+No key at hand? Enter your **password** instead and press Start: the app signs in on the RetroAchievements
+website in a hidden window, reads your Web API key from your settings page and fills the key box. Only the key
+is kept: the password is never saved, and the window keeps no cookies. The window shows itself when the
+sign-in needs you (a wrong password, or no key after 15 seconds), so you can sign in by hand; closing it
+cancels. This needs the system's web view (WebView2 on Windows, WKWebView on macOS, WebKitGTK or WPE WebKit on
+Linux). Without one, as on a Linux without WebKitGTK, there is no password box: paste the key, which **Find
+your key** opens on the site. **View Guide** shows the game's page on the site in a window of its own (also
+with a web view only); **Open in browser** opens it in your browser.
+
+The **General Settings** tab has the language (the dashboard switches at once; English, Deutsch, Português,
+Español, Français, Italiano, Nederlands, Polski, or the system's), **Start tracking when the app opens** (with
+a saved username and key, or `RA_USERNAME` and `RA_API_KEY`), where the focus goes when it is unlocked (the
+next, first, previous or last locked achievement), API request logging into `diag-*.log` with a button to open
+the folder, **Test V2 connection**, and the update choices, which are saved for the installer.
+
+Not there yet: updates and installers (see STORY-014 in [TASKS.md](TASKS.md)).
 
 ## Repository Layout
 
