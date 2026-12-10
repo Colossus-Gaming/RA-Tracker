@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using Microsoft.Playwright;
 using RATracker.Overlays;
+using RATracker.Tests.Support;
 using RATracker.WPF.Models;
 
 namespace RATracker.Tests.OverlayTests.Pages;
@@ -59,20 +60,8 @@ public abstract class PageFixture
     {
         Assertions.SetDefaultExpectTimeout(10_000);
         _playwright = await Playwright.CreateAsync();
-        try
-        {
-            // As OBS starts its browser: a page may play sound unasked (an alert video at its volume).
-            _browser = await _playwright.Chromium.LaunchAsync(new() { Args = new[] { "--autoplay-policy=no-user-gesture-required" } });
-        }
-        catch (PlaywrightException e) when (e.Message.Contains("Executable doesn't exist"))
-        {
-            string install = "Chromium for Playwright is not installed. Run: pwsh " + Path.Combine(AppContext.BaseDirectory, "playwright.ps1") + " install chromium";
-            if (Environment.GetEnvironmentVariable("RATRACKER_EXPECT_BROWSER") == "1")
-            {
-                Assert.Fail(install);
-            }
-            Assert.Ignore(install);
-        }
+        // As OBS starts its browser: a page may play sound unasked (an alert video at its volume).
+        _browser = await Chromium.LaunchAsync(_playwright, new() { Args = new[] { "--autoplay-policy=no-user-gesture-required" } });
         if (!_hostPerTest) _host = await LiveHost.StartAsync();
     }
 

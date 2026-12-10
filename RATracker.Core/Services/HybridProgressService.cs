@@ -739,7 +739,7 @@ internal class V1ApiClient : IDisposable
     private readonly HttpClient _httpClient;
     private readonly string _username;
     private readonly string _apiKey;
-    private readonly string BaseUrl = RaServer.Override ?? "https://retroachievements.org";
+    private readonly string BaseUrl = RaServer.Site;
     private DateTime _waitUntil; // a 429's Retry-After: no request before then
 
     public V1ApiClient(string username, string apiKey)

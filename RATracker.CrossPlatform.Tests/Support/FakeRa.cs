@@ -82,7 +82,8 @@ public sealed class FakeGame
 /// v2 shapes RATracker.Core reads (Http/V1/V1ApiModels.cs, Services/V2ProgressService.cs, docs/v1, docs/v2).
 /// Tests change the state (add a game, play it, unlock) and every endpoint agrees, or make it fail
 /// (<see cref="Fail"/>, <see cref="GoDown"/>). A request the fake doesn't know is answered 404 and listed in
-/// <see cref="Unrecognised"/>, which every test should find empty.
+/// <see cref="Unrecognised"/>, which every test should find empty. It also serves the bit of the website the desktop
+/// app's password sign-in uses: /login and /settings.
 /// </summary>
 public sealed class FakeRa : IDisposable
 {
@@ -131,6 +132,12 @@ public sealed class FakeRa : IDisposable
     /// regenerated on the site, say).
     /// </summary>
     public bool RejectKey { get; set; }
+
+    /// <summary>The account's password on the website (<see cref="Website"/>).</summary>
+    public string Password { get; set; } = "test-password";
+
+    /// <summary>Whether /settings has the Web API key in it; off, as if the site moved it.</summary>
+    public bool KeyOnSettingsPage { get; set; } = true;
 
     // ---- State ----------------------------------------------------------------------------------------
 
@@ -273,6 +280,10 @@ public sealed class FakeRa : IDisposable
         }
         try
         {
+            if (Website(request) is { } page)
+            {
+                return page;
+            }
             if (request.Method != "GET")
             {
                 throw new UnrecognisedException("only GET is served");
@@ -320,6 +331,13 @@ public sealed class FakeRa : IDisposable
             case user + "/player-achievement-sets":
                 Require(q, "include", "achievementSet");
                 return V2(request, q, new[] { "include", "filter[gameId]" }, () => PlayerAchievementSets(Game(q["filter[gameId]"])));
+            case "/v2/systems":
+                // Only the desktop app's "Test V2 connection" asks (V2Client.TestConnectivityAsync), for one.
+                Require(q, "page[size]", "1");
+                return V2(request, q, new[] { "page[size]" }, () => new
+                {
+                    data = new[] { new { type = "systems", id = "3", attributes = new { name = "SNES/Super Famicom", nameShort = "SNES" } } },
+                });
             case "/v2/achievements":
                 Require(q, "include", "achievementSet");
                 return V2(request, q, new[] { "include", "filter[gameId]", "page[size]", "page[number]" }, () => Achievements(Game(q["filter[gameId]"]), q));
@@ -382,6 +400,89 @@ public sealed class FakeRa : IDisposable
         return key == ApiKey && !RejectKey
             ? Json(body(), "application/vnd.api+json")
             : Text(401, "{\"errors\":[{\"status\":\"401\",\"title\":\"Unauthenticated.\"}]}", "application/vnd.api+json");
+    }
+
+    // ---- The website -------------------------------------------------------------------------------------
+
+    private const string SessionCookie = "retroachievements_session";
+
+    /// <summary>
+    /// The pages the password sign-in (RATracker.Core/Http/RaSignIn.cs) works on, in the shapes the scripts read: a sign-in
+    /// form whose fields only count what input events report, as React's do, and the settings page, an Inertia page
+    /// with the key in <c>#app[data-page]</c>. Signing in sets the session cookie /settings asks for. Null for the API.
+    /// </summary>
+    private ResponseMessage? Website(IRequestMessage request)
+    {
+        bool signedIn = request.Cookies?.TryGetValue(SessionCookie, out string? session) == true && session == "signed-in";
+        switch (request.Method, request.Path)
+        {
+            case ("GET", "/"):
+                return Html("<h1>RetroAchievements</h1><p>" + (signedIn ? "Signed in as " + UserName : "Not signed in") + "</p>");
+            case ("GET", "/login"):
+                return signedIn ? Redirect("/") : Html(LoginPage);
+            case ("POST", "/login"):
+                NameValueCollection form = HttpUtility.ParseQueryString(request.Body ?? "");
+                if (!string.Equals(form["username"], UserName, StringComparison.OrdinalIgnoreCase) || form["password"] != Password)
+                {
+                    return Redirect("/login"); // as Laravel: back to the form, with an error
+                }
+                ResponseMessage home = Redirect("/");
+                home.AddHeader("Set-Cookie", SessionCookie + "=signed-in; Path=/; HttpOnly");
+                return home;
+            case ("GET", "/settings"):
+                if (!signedIn)
+                {
+                    return Redirect("/login");
+                }
+                string props = JsonSerializer.Serialize(new
+                {
+                    component = "settings",
+                    props = new { userSettings = new { user = UserName, apiKey = KeyOnSettingsPage ? ApiKey : null } },
+                    url = "/settings",
+                });
+                return Html($"<div id=\"app\" data-page=\"{WebUtility.HtmlEncode(props)}\"></div>");
+        }
+        return null;
+    }
+
+    // React keeps what was typed in its own state, from input events, and ignores a value set through the field
+    // itself (it tracks those, to tell them from typing): this page does the same, and sends what it kept.
+    private const string LoginPage = """
+        <form id="login" method="post" action="/login">
+          <input name="username" type="text" autocomplete="username">
+          <input name="password" type="password" autocomplete="current-password">
+          <button type="submit">Sign in</button>
+        </form>
+        <script>
+          var proto = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value');
+          var state = {};
+          document.querySelectorAll('#login input').forEach(function (input) {
+            var tracked = '';
+            Object.defineProperty(input, 'value', {
+              get: function () { return proto.get.call(input); },
+              set: function (v) { tracked = String(v); proto.set.call(input, v); },
+            });
+            input.addEventListener('input', function () {
+              var now = proto.get.call(input);
+              if (now !== tracked) { tracked = now; state[input.name] = now; }
+            });
+          });
+          document.getElementById('login').addEventListener('submit', function (e) {
+            e.preventDefault();
+            document.querySelectorAll('#login input').forEach(function (input) { proto.set.call(input, state[input.name] || ''); });
+            e.target.submit();
+          });
+        </script>
+        """;
+
+    private static ResponseMessage Html(string body) =>
+        Text(200, "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><title>RetroAchievements</title></head><body>" + body + "</body></html>", "text/html; charset=utf-8");
+
+    private static ResponseMessage Redirect(string path)
+    {
+        ResponseMessage response = Text(302, "", "text/html");
+        response.AddHeader("Location", path);
+        return response;
     }
 
     // ---- v1 responses (docs/v1, Http/V1/V1ApiModels.cs) ---------------------------------------------------
