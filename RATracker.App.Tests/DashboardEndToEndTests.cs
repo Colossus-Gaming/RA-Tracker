@@ -368,7 +368,7 @@ public class DashboardEndToEndTests
         window.Click("StartButton");
 
         await Ui.Until(() => window.Find<TextBlock>("GameTitle").Text == "Core Game", "the game, tracked");
-        Assert.That(browser.Loaded, Is.EqualTo(new[] { "/login", "/", "/settings" }));
+        Assert.That(browser.Loaded, Is.EqualTo(new[] { "/login", "/", "/settings?tab=applications" }));
         Assert.That(window.Find<Button>("SignInButton").IsEffectivelyEnabled, Is.False, "not while tracking");
     }
 
@@ -405,7 +405,7 @@ public class DashboardEndToEndTests
             Assert.That(window.Find<Button>("OpenGuideButton").IsEffectivelyVisible, Is.True);
             HyperlinkButton link = window.Find<HyperlinkButton>("FindKeyLink");
             Assert.That(link.IsEffectivelyVisible, Is.True);
-            Assert.That(link.NavigateUri, Is.EqualTo(new Uri(_ra.Url + "/settings")));
+            Assert.That(link.NavigateUri, Is.EqualTo(new Uri(_ra.Url + "/settings?tab=applications")), "the tab with the key");
         });
         window.Save("10-no-web-view");
     }

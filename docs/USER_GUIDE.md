@@ -26,8 +26,8 @@ Nothing else needs installing. The app is self-contained.
 The tracker needs two things from your RetroAchievements account.
 
 1. **Username** — your RA username.
-2. **Web API key** — from [retroachievements.org/controlpanel.php](https://retroachievements.org/controlpanel.php),
-   under **Keys**. It is a long string of letters and numbers. This is *not* your password.
+2. **Web API key** — from [retroachievements.org/settings?tab=applications](https://retroachievements.org/settings?tab=applications),
+   under **Web API Key**. It is a long string of letters and numbers. This is *not* your password.
 
 Type both into the boxes at the top of the window, then press **▶ Start**.
 

@@ -6,7 +6,8 @@ namespace RATracker.App;
 /// <summary>
 /// The sign-in for a user without their Web API key at hand: a browser window on the RetroAchievements website's
 /// sign-in page, where the user signs in themselves (a password manager and any check the site asks for work as on the
-/// site). Once a page other than /login loads, it opens the settings page, reads the key there and closes the window.
+/// site). Once a page other than /login loads, it opens the settings page on its Applications tab (where the user sees
+/// the key, should the window stay up), reads the key there and closes the window.
 /// Only the key is kept: the window is private, and the password never reaches the app. Closing the window cancels.
 /// </summary>
 /// <remarks>
@@ -59,7 +60,7 @@ public sealed class SiteSignIn
                 {
                     signedIn = true;
                     _status(LocalizationService.Get("Status_ReadingKey"));
-                    _browser.Navigate(new Uri(_site, "settings"));
+                    _browser.Navigate(new Uri(_site, "settings?tab=applications"));
                 }
                 else if (path == "/settings")
                 {

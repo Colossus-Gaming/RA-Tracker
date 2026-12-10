@@ -68,7 +68,7 @@
                         <StackPanel>
                             <TextBlock Classes="muted" Text="{app:Loc Header_ApiKey}"/>
                             <TextBox Name="ApiKeyBox" Width="230" PasswordChar="•" Text="{Binding ApiKey}" IsEnabled="{Binding CanEditApiKey}"
-                                     ToolTip.Tip="retroachievements.org: Settings → Keys → Web API Key"/>
+                                     ToolTip.Tip="retroachievements.org: Settings → Applications → Web API Key"/>
                         </StackPanel>
                         <!-- Only with a web view: the user signs in on the website in a window, and the key is read there. -->
                         <Button Name="SignInButton" Content="{app:Loc Header_SignIn}" VerticalAlignment="Bottom" Command="{Binding SignInCommand}"

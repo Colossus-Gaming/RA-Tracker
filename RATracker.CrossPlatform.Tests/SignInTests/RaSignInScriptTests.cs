@@ -81,7 +81,7 @@ public sealed class RaSignInScriptTests
     {
         Assert.That(await SignIn(FakeRa.UserName, _ra.Password), Is.EqualTo("/"));
 
-        await _page.GotoAsync(_ra.Url + "/settings");
+        await _page.GotoAsync(_ra.Url + "/settings?tab=applications"); // as the app opens it
 
         Assert.That(new Uri(_page.Url).AbsolutePath, Is.EqualTo("/settings"));
         Assert.That(await Run(RaSignIn.ReadApiKey), Is.EqualTo(FakeRa.ApiKey));

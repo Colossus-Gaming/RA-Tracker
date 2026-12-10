@@ -56,7 +56,7 @@ Three things changed:
 - When a request fails, the reason now appears **in red under the Start button**.
 
 Your Web API key comes from:
-**retroachievements.org → Settings → Keys → Web API Key.**
+**retroachievements.org → Settings → Applications → Web API Key.**
 
 ---
 

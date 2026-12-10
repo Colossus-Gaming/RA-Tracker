@@ -173,8 +173,8 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
 
     public bool HasWebView => NewBrowserWindow != null;
 
-    /// <summary>The website's settings page, where the Web API key is shown.</summary>
-    public Uri KeyPage { get; } = new(RaServer.Site + "/settings");
+    /// <summary>The website's settings page, on its Applications tab, where the Web API key is shown.</summary>
+    public Uri KeyPage { get; } = new(RaServer.Site + "/settings?tab=applications");
 
     /// <summary>The sign-in found no key: the window moves the focus to the key box.</summary>
     public event Action? KeyNeeded;

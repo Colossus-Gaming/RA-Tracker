@@ -487,7 +487,7 @@ public class DashboardViewModelTests
         Assert.That(_dashboard.HasWebView, Is.False);
         Assert.That(_dashboard.SignInCommand.CanExecute(null), Is.False);
         Assert.That(_dashboard.ViewGuideCommand.CanExecute(null), Is.False);
-        Assert.That(_dashboard.KeyPage, Is.EqualTo(new Uri(RaServer.Site + "/settings")), "the link to the key");
+        Assert.That(_dashboard.KeyPage, Is.EqualTo(new Uri(RaServer.Site + "/settings?tab=applications")), "the link to the key's tab");
     }
 
     // ---- Guide ------------------------------------------------------------------------------------------------

@@ -55,7 +55,7 @@ public class SiteSignInTests
         _browser.Load("/"); // the user signs in; the site goes to its front page
 
         Assert.That(await Finish(running), Is.EqualTo(FakeBrowser.Key));
-        Assert.That(_browser.Loaded, Is.EqualTo(new[] { "/login", "/", "/settings" }));
+        Assert.That(_browser.Loaded, Is.EqualTo(new[] { "/login", "/", "/settings?tab=applications" }));
         Assert.That(_browser.Scripts, Is.EqualTo(new[] { RaSignIn.ReadApiKey }));
         Assert.That(_status, Is.EqualTo(new[] { Text("Status_SignInWindow"), Text("Status_ReadingKey") }));
         Assert.That((_browser.IsClosed, signIn.Cancelled), Is.EqualTo((true, false)));
@@ -77,7 +77,7 @@ public class SiteSignInTests
         _browser.Load("/"); // then signs in
 
         Assert.That(await Finish(running), Is.EqualTo(FakeBrowser.Key));
-        Assert.That(_browser.Loaded.TakeLast(2), Is.EqualTo(new[] { "/", "/settings" }));
+        Assert.That(_browser.Loaded.TakeLast(2), Is.EqualTo(new[] { "/", "/settings?tab=applications" }));
     }
 
     [AvaloniaTest]
@@ -147,7 +147,7 @@ internal sealed class FakeBrowser(string site) : IBrowserWindow
     public event Action<Uri>? PageLoaded;
     public event EventHandler? Closed;
 
-    /// <summary>The pages loaded, by path.</summary>
+    /// <summary>The pages loaded, by path and query.</summary>
     public List<string> Loaded { get; } = new();
 
     public List<string> Scripts { get; } = new();
@@ -169,7 +169,7 @@ internal sealed class FakeBrowser(string site) : IBrowserWindow
     {
         if (Responds)
         {
-            Load(address.AbsolutePath == "/settings" && SettingsNeedSignIn ? "/login" : address.AbsolutePath);
+            Load(address.AbsolutePath == "/settings" && SettingsNeedSignIn ? "/login" : address.PathAndQuery);
         }
     }
 
@@ -188,7 +188,7 @@ internal sealed class FakeBrowser(string site) : IBrowserWindow
     {
         if (address.Scheme.StartsWith("http", StringComparison.Ordinal))
         {
-            Loaded.Add(address.AbsolutePath);
+            Loaded.Add(address.PathAndQuery);
         }
         PageLoaded?.Invoke(address);
     });
