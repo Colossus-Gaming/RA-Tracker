@@ -82,7 +82,20 @@ public class AlertVideoPageTests : PageFixture
     private async Task<JsonElement[]> LogAsync(IPage? page = null) =>
         (await (page ?? Page).EvaluateAsync<JsonElement>("() => window.alertLog")).EnumerateArray().ToArray();
 
-    private static string[] Cues(IEnumerable<JsonElement> log) => log.Select(e => e.GetProperty("cue").GetString()!).ToArray();
+    // A video that stalls for a moment (a slow CI runner) fires 'playing' again when it goes on; the page starts it once
+    // per alert, so only an alert's first 'playing' counts.
+    private static string[] Cues(IEnumerable<JsonElement> log)
+    {
+        List<string> cues = new();
+        foreach (string cue in log.Select(e => e.GetProperty("cue").GetString()!))
+        {
+            if (cue != "playing" || cues.LastIndexOf("playing") <= cues.LastIndexOf("end"))
+            {
+                cues.Add(cue);
+            }
+        }
+        return cues.ToArray();
+    }
 
     private static JsonElement Cue(IEnumerable<JsonElement> log, string cue) => log.First(e => e.GetProperty("cue").GetString() == cue);
 
@@ -119,6 +132,16 @@ public class AlertVideoPageTests : PageFixture
         });
         await Expect(Cards).ToHaveCountAsync(0);
         Assert.That(await Page.EvaluateAsync<bool>("() => document.getElementById('video').classList.contains('on')"), Is.False, "the video goes when the alert ends");
+    }
+
+    [Test]
+    public void APlayingAgainAfterAStall_CountsOnce_ButTheNextAlertsCounts()
+    {
+        JsonElement[] log = JsonSerializer.Deserialize<JsonElement[]>("""
+            [{"cue":"playing"},{"cue":"in"},{"cue":"out"},{"cue":"playing"},{"cue":"end"},{"cue":"playing"},{"cue":"in"}]
+            """)!;
+
+        Assert.That(Cues(log), Is.EqualTo(new[] { "playing", "in", "out", "end", "playing", "in" }));
     }
 
     // OBS lets a page play sound unasked (as this browser does); a browser that won't plays the video muted all the same.
