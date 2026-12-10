@@ -1,9 +1,9 @@
 namespace RATracker.WPF.Http;
 
 /// <summary>
-/// The script the desktop app's sign-in runs in its web view on the RetroAchievements website, once the user has
-/// signed in there: it reads the Web API key off the settings page. It lives here, not in the app, so the tests run it
-/// in a real browser against the fake website.
+/// The script both desktop apps' sign-ins (the new app's and the WPF LoginWindow's) run in a web view on the
+/// RetroAchievements website, once the user has signed in there: it reads the Web API key off the settings page. It
+/// lives here, not in an app, so the tests run it in a real browser against the fake website.
 /// </summary>
 public static class RaSignIn
 {
