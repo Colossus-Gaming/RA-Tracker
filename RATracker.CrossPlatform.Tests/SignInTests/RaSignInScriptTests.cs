@@ -67,26 +67,14 @@ public sealed class RaSignInScriptTests
         return landed;
     }
 
-    // The path of the page the browser goes to next, once loaded (Playwright's RunAndWaitForNavigation is obsolete).
+    // The path of the page the browser goes to next, once loaded: a new document, without the old one's mark. (Not
+    // Playwright's RunAndWaitForNavigation, which is obsolete; FrameNavigated then WaitForLoadState missed a load.)
     private async Task<string> NextPage(Func<Task> action)
     {
-        TaskCompletionSource<string> landed = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        void OnNavigated(object? sender, IFrame frame)
-        {
-            if (frame == _page.MainFrame) landed.TrySetResult(frame.Url);
-        }
-        _page.FrameNavigated += OnNavigated;
-        try
-        {
-            await action();
-            string url = await landed.Task.WaitAsync(TimeSpan.FromSeconds(10));
-            await _page.WaitForLoadStateAsync();
-            return new Uri(url).AbsolutePath;
-        }
-        finally
-        {
-            _page.FrameNavigated -= OnNavigated;
-        }
+        await _page.EvaluateAsync("() => { window.__before = true; }");
+        await action();
+        await _page.WaitForFunctionAsync("() => !window.__before && document.readyState === 'complete'");
+        return new Uri(_page.Url).AbsolutePath;
     }
 
     [Test]
