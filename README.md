@@ -98,7 +98,7 @@ your machine. Opting out does not need an Avalonia license: this unlicensed buil
 
 Releases are produced by [`.github/workflows/release.yml`](.github/workflows/release.yml) when a
 `v*` tag is pushed on `main`: it publishes a self-contained build, packages it with Velopack, and
-uploads the installer. Developer tooling (the `--probe-*` commands, file logging, the debug game
+uploads the installer, then adds the desktop app's preview builds for Windows, macOS and Linux. Developer tooling (the `--probe-*` commands, file logging, the debug game
 pin) compiles only in Debug builds, so a Release build never carries it.
 
 ## Mac and Linux (preview): OBS Browser Sources
@@ -132,6 +132,11 @@ Settings, crash logs and stream-label text files live in `%APPDATA%\RATracker` o
 `RATracker.App` is the start of the Avalonia app that will replace the WPF one on every platform. It runs the
 OBS Browser Source host above inside its own process, so the dashboard and the overlays share one tracker:
 what you do on the dashboard (Set Focus, picking a set, the test alerts) shows in OBS.
+
+Each [release](https://github.com/Colossus-Gaming/RA-Tracker/releases/latest) carries a build of it for Windows
+(`win-x64.zip`), Macs with Apple silicon (`osx-arm64.tar.gz`) or Intel (`osx-x64.tar.gz`) and Linux
+(`linux-x64.tar.gz`): unpack it and run `RATracker.App`. The builds aren't signed and don't update themselves;
+the release notes say how to get past the first-start warning on each system. From a clone:
 
 ```sh
 dotnet run --project RATracker.App
