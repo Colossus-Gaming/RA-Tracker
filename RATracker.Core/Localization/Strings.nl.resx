@@ -83,4 +83,21 @@
   <data name="Dash_NoRank" xml:space="preserve"><value>Geen rang</value></data>
   <data name="Status_ApiKeyMissing" xml:space="preserve"><value>Geen web-API-sleutel - de tracker kan je spellen niet lezen. Plak je sleutel hierboven.</value></data>
   <data name="Status_ApiKeyScrapeFailed" xml:space="preserve"><value>Kon je web-API-sleutel niet automatisch lezen. Plak hem in het sleutelveld.</value></data>
+  <data name="Tab_Dashboard" xml:space="preserve"><value>Dashboard</value></data>
+  <data name="Tab_OverlaySettings" xml:space="preserve"><value>Overlay-instellingen</value></data>
+  <data name="Dash_ObsHint" xml:space="preserve"><value>Voeg in OBS voor elke overlay een browserbron toe en plak de URL. De pagina&apos;s zijn al transparant.</value></data>
+  <data name="Common_Copy" xml:space="preserve"><value>Kopiëren</value></data>
+  <data name="Common_OpenFolder" xml:space="preserve"><value>Map openen</value></data>
+  <data name="Dash_WriteLabels" xml:space="preserve"><value>Stream-labelbestanden schrijven</value></data>
+  <data name="Dash_LabelsFolder" xml:space="preserve"><value>Tekstbestanden voor OBS-tekstbronnen (Lezen uit bestand), in {0}</value></data>
+  <data name="Dash_AchievementList" xml:space="preserve"><value>Prestaties</value></data>
+  <data name="Dash_ClickToFocus" xml:space="preserve"><value>Klik op een vergrendelde prestatie om erop te focussen.</value></data>
+  <data name="Dash_OpenInBrowser" xml:space="preserve"><value>Openen in browser</value></data>
+  <data name="Header_FindKey" xml:space="preserve"><value>Je sleutel vinden</value></data>
+  <data name="Header_PasswordHelp" xml:space="preserve"><value>Alleen om je web-API-sleutel uit je RetroAchievements-instellingen te lezen. Het wordt niet opgeslagen.</value></data>
+  <data name="Status_SigningIn" xml:space="preserve"><value>Aanmelden bij RetroAchievements...</value></data>
+  <data name="Status_ReadingKey" xml:space="preserve"><value>Aangemeld. Je web-API-sleutel wordt gelezen...</value></data>
+  <data name="Status_SignInWindow" xml:space="preserve"><value>Meld je aan bij RetroAchievements in het venster dat is geopend.</value></data>
+  <data name="Status_SignInFailed" xml:space="preserve"><value>Aanmelden mislukt. Controleer je wachtwoord of meld je aan in het venster dat is geopend.</value></data>
+  <data name="Status_SignInCancelled" xml:space="preserve"><value>Aanmelden geannuleerd.</value></data>
 </root>

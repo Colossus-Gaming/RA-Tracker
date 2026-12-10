@@ -83,4 +83,21 @@
   <data name="Dash_NoRank" xml:space="preserve"><value>Sin rango</value></data>
   <data name="Status_ApiKeyMissing" xml:space="preserve"><value>Sin clave de API web: el rastreador no puede leer tus juegos. Pega tu clave arriba.</value></data>
   <data name="Status_ApiKeyScrapeFailed" xml:space="preserve"><value>No se pudo leer la clave de API web automaticamente. Pegala en el cuadro de la clave.</value></data>
+  <data name="Tab_Dashboard" xml:space="preserve"><value>Panel</value></data>
+  <data name="Tab_OverlaySettings" xml:space="preserve"><value>Ajustes de superposiciones</value></data>
+  <data name="Dash_ObsHint" xml:space="preserve"><value>Añade en OBS una fuente de navegador para cada superposición y pega su URL. Las páginas ya son transparentes.</value></data>
+  <data name="Common_Copy" xml:space="preserve"><value>Copiar</value></data>
+  <data name="Common_OpenFolder" xml:space="preserve"><value>Abrir carpeta</value></data>
+  <data name="Dash_WriteLabels" xml:space="preserve"><value>Escribir archivos de etiquetas para el stream</value></data>
+  <data name="Dash_LabelsFolder" xml:space="preserve"><value>Archivos de texto para fuentes de texto de OBS (Leer desde archivo), en {0}</value></data>
+  <data name="Dash_AchievementList" xml:space="preserve"><value>Logros</value></data>
+  <data name="Dash_ClickToFocus" xml:space="preserve"><value>Haz clic en un logro bloqueado para enfocarlo.</value></data>
+  <data name="Dash_OpenInBrowser" xml:space="preserve"><value>Abrir en el navegador</value></data>
+  <data name="Header_FindKey" xml:space="preserve"><value>Buscar tu clave</value></data>
+  <data name="Header_PasswordHelp" xml:space="preserve"><value>Solo para leer tu clave de API web de tus ajustes de RetroAchievements. No se guarda.</value></data>
+  <data name="Status_SigningIn" xml:space="preserve"><value>Iniciando sesión en RetroAchievements...</value></data>
+  <data name="Status_ReadingKey" xml:space="preserve"><value>Sesión iniciada. Leyendo tu clave de API web...</value></data>
+  <data name="Status_SignInWindow" xml:space="preserve"><value>Inicia sesión en RetroAchievements en la ventana que se abrió.</value></data>
+  <data name="Status_SignInFailed" xml:space="preserve"><value>Error al iniciar sesión. Revisa tu contraseña o inicia sesión en la ventana que se abrió.</value></data>
+  <data name="Status_SignInCancelled" xml:space="preserve"><value>Inicio de sesión cancelado.</value></data>
 </root>

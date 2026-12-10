@@ -83,4 +83,21 @@
   <data name="Dash_NoRank" xml:space="preserve"><value>Aucun rang</value></data>
   <data name="Status_ApiKeyMissing" xml:space="preserve"><value>Aucune cle API Web - le tracker ne peut pas lire vos jeux. Collez votre cle ci-dessus.</value></data>
   <data name="Status_ApiKeyScrapeFailed" xml:space="preserve"><value>Impossible de lire automatiquement votre cle API Web. Collez-la dans le champ prevu.</value></data>
+  <data name="Tab_Dashboard" xml:space="preserve"><value>Tableau de bord</value></data>
+  <data name="Tab_OverlaySettings" xml:space="preserve"><value>Paramètres des overlays</value></data>
+  <data name="Dash_ObsHint" xml:space="preserve"><value>Ajoutez dans OBS une source Navigateur pour chaque overlay et collez son URL. Les pages sont déjà transparentes.</value></data>
+  <data name="Common_Copy" xml:space="preserve"><value>Copier</value></data>
+  <data name="Common_OpenFolder" xml:space="preserve"><value>Ouvrir le dossier</value></data>
+  <data name="Dash_WriteLabels" xml:space="preserve"><value>Écrire les fichiers d&apos;étiquettes du stream</value></data>
+  <data name="Dash_LabelsFolder" xml:space="preserve"><value>Fichiers texte pour les sources Texte d&apos;OBS (Lire depuis un fichier), dans {0}</value></data>
+  <data name="Dash_AchievementList" xml:space="preserve"><value>Succès</value></data>
+  <data name="Dash_ClickToFocus" xml:space="preserve"><value>Cliquez sur un succès verrouillé pour le cibler.</value></data>
+  <data name="Dash_OpenInBrowser" xml:space="preserve"><value>Ouvrir dans le navigateur</value></data>
+  <data name="Header_FindKey" xml:space="preserve"><value>Trouver votre clé</value></data>
+  <data name="Header_PasswordHelp" xml:space="preserve"><value>Uniquement pour lire votre clé API Web dans vos paramètres RetroAchievements. Il n&apos;est pas enregistré.</value></data>
+  <data name="Status_SigningIn" xml:space="preserve"><value>Connexion à RetroAchievements...</value></data>
+  <data name="Status_ReadingKey" xml:space="preserve"><value>Connecté. Lecture de votre clé API Web...</value></data>
+  <data name="Status_SignInWindow" xml:space="preserve"><value>Connectez-vous à RetroAchievements dans la fenêtre qui s&apos;est ouverte.</value></data>
+  <data name="Status_SignInFailed" xml:space="preserve"><value>Échec de la connexion. Vérifiez votre mot de passe ou connectez-vous dans la fenêtre qui s&apos;est ouverte.</value></data>
+  <data name="Status_SignInCancelled" xml:space="preserve"><value>Connexion annulée.</value></data>
 </root>

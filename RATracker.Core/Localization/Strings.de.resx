@@ -83,4 +83,21 @@
   <data name="Dash_NoRank" xml:space="preserve"><value>Kein Rang</value></data>
   <data name="Status_ApiKeyMissing" xml:space="preserve"><value>Kein Web-API-Schlüssel - der Tracker kann deine Spiele nicht lesen. Fuege den Schluessel oben ein.</value></data>
   <data name="Status_ApiKeyScrapeFailed" xml:space="preserve"><value>Der Web-API-Schluessel konnte nicht automatisch gelesen werden. Fuege ihn in das Feld ein.</value></data>
+  <data name="Tab_Dashboard" xml:space="preserve"><value>Dashboard</value></data>
+  <data name="Tab_OverlaySettings" xml:space="preserve"><value>Overlay-Einstellungen</value></data>
+  <data name="Dash_ObsHint" xml:space="preserve"><value>Füge in OBS für jedes Overlay eine Browserquelle hinzu und füge ihre URL ein. Die Seiten sind bereits transparent.</value></data>
+  <data name="Common_Copy" xml:space="preserve"><value>Kopieren</value></data>
+  <data name="Common_OpenFolder" xml:space="preserve"><value>Ordner öffnen</value></data>
+  <data name="Dash_WriteLabels" xml:space="preserve"><value>Stream-Label-Dateien schreiben</value></data>
+  <data name="Dash_LabelsFolder" xml:space="preserve"><value>Textdateien für OBS-Textquellen (Aus Datei lesen), in {0}</value></data>
+  <data name="Dash_AchievementList" xml:space="preserve"><value>Erfolge</value></data>
+  <data name="Dash_ClickToFocus" xml:space="preserve"><value>Klicke auf einen gesperrten Erfolg, um ihn zu fokussieren.</value></data>
+  <data name="Dash_OpenInBrowser" xml:space="preserve"><value>Im Browser öffnen</value></data>
+  <data name="Header_FindKey" xml:space="preserve"><value>Schlüssel finden</value></data>
+  <data name="Header_PasswordHelp" xml:space="preserve"><value>Nur um deinen Web-API-Schlüssel aus deinen RetroAchievements-Einstellungen zu lesen. Es wird nicht gespeichert.</value></data>
+  <data name="Status_SigningIn" xml:space="preserve"><value>Anmeldung bei RetroAchievements...</value></data>
+  <data name="Status_ReadingKey" xml:space="preserve"><value>Angemeldet. Dein Web-API-Schlüssel wird gelesen...</value></data>
+  <data name="Status_SignInWindow" xml:space="preserve"><value>Melde dich im geöffneten Fenster bei RetroAchievements an.</value></data>
+  <data name="Status_SignInFailed" xml:space="preserve"><value>Anmeldung fehlgeschlagen. Prüfe dein Passwort oder melde dich im geöffneten Fenster an.</value></data>
+  <data name="Status_SignInCancelled" xml:space="preserve"><value>Anmeldung abgebrochen.</value></data>
 </root>

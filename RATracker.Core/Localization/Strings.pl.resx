@@ -83,4 +83,21 @@
   <data name="Dash_NoRank" xml:space="preserve"><value>Brak rangi</value></data>
   <data name="Status_ApiKeyMissing" xml:space="preserve"><value>Brak klucza API Web - tracker nie moze odczytac twoich gier. Wklej klucz powyzej.</value></data>
   <data name="Status_ApiKeyScrapeFailed" xml:space="preserve"><value>Nie udalo sie automatycznie odczytac klucza API Web. Wklej go w polu klucza.</value></data>
+  <data name="Tab_Dashboard" xml:space="preserve"><value>Panel</value></data>
+  <data name="Tab_OverlaySettings" xml:space="preserve"><value>Ustawienia nakładek</value></data>
+  <data name="Dash_ObsHint" xml:space="preserve"><value>Dodaj w OBS źródło przeglądarki dla każdej nakładki i wklej jej adres URL. Strony są już przezroczyste.</value></data>
+  <data name="Common_Copy" xml:space="preserve"><value>Kopiuj</value></data>
+  <data name="Common_OpenFolder" xml:space="preserve"><value>Otwórz folder</value></data>
+  <data name="Dash_WriteLabels" xml:space="preserve"><value>Zapisuj pliki etykiet dla streamu</value></data>
+  <data name="Dash_LabelsFolder" xml:space="preserve"><value>Pliki tekstowe dla źródeł tekstu OBS (Czytaj z pliku), w {0}</value></data>
+  <data name="Dash_AchievementList" xml:space="preserve"><value>Osiągnięcia</value></data>
+  <data name="Dash_ClickToFocus" xml:space="preserve"><value>Kliknij zablokowane osiągnięcie, aby ustawić na nim fokus.</value></data>
+  <data name="Dash_OpenInBrowser" xml:space="preserve"><value>Otwórz w przeglądarce</value></data>
+  <data name="Header_FindKey" xml:space="preserve"><value>Znajdź klucz</value></data>
+  <data name="Header_PasswordHelp" xml:space="preserve"><value>Tylko do odczytania klucza API Web z ustawień RetroAchievements. Nie jest zapisywane.</value></data>
+  <data name="Status_SigningIn" xml:space="preserve"><value>Logowanie do RetroAchievements...</value></data>
+  <data name="Status_ReadingKey" xml:space="preserve"><value>Zalogowano. Odczytywanie klucza API Web...</value></data>
+  <data name="Status_SignInWindow" xml:space="preserve"><value>Zaloguj się do RetroAchievements w otwartym oknie.</value></data>
+  <data name="Status_SignInFailed" xml:space="preserve"><value>Logowanie nie powiodło się. Sprawdź hasło lub zaloguj się w otwartym oknie.</value></data>
+  <data name="Status_SignInCancelled" xml:space="preserve"><value>Logowanie anulowane.</value></data>
 </root>
