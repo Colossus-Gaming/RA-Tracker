@@ -32,7 +32,7 @@ public class AlertVideoPageTests : PageFixture
             const card = document.querySelector('#stage .card'), video = document.getElementById('video');
             const box = video.getBoundingClientRect(), frames = card?.getAnimations().at(-1)?.effect.getKeyframes();
             return { cardIn: card ? card.classList.contains('in') : null, opacity: card ? getComputedStyle(card).opacity : null,
-                     videoOn: video.classList.contains('on'), left: box.left, top: box.top, width: box.width, videoWidth: video.videoWidth,
+                     videoOn: video.classList.contains('on'), muted: video.muted, volume: video.volume, left: box.left, top: box.top, width: box.width, videoWidth: video.videoWidth,
                      from: frames ? String(frames[0].transform) : null, to: frames ? String(frames[1].transform) : null };
         };
         document.addEventListener('alertcue', e => window.alertLog.push({ ...e.detail, ...look() }));
@@ -119,6 +119,38 @@ public class AlertVideoPageTests : PageFixture
         });
         await Expect(Cards).ToHaveCountAsync(0);
         Assert.That(await Page.EvaluateAsync<bool>("() => document.getElementById('video').classList.contains('on')"), Is.False, "the video goes when the alert ends");
+    }
+
+    // OBS lets a page play sound unasked (as this browser does); a browser that won't plays the video muted all the same.
+    [TestCase(0, false, true, 0.0)]
+    [TestCase(50, false, false, 0.5)]
+    [TestCase(80, true, true, 0.8)]
+    public async Task AVideo_PlaysAtItsVolume_OrMutedWhereSoundIsBlocked(int volume, bool blocked, bool muted, double level)
+    {
+        string file = await VideoFileAsync();
+        PushSettings(s => UseVideo(s.AlertsOverlay.AchievementVideo, file, v =>
+        {
+            (v.InTime, v.OutTime, v.InSpeed, v.OutSpeed, v.Volume) = (200, 600, 0, 0, volume);
+        }));
+        if (blocked)
+        {
+            await Page.AddInitScriptAsync(@"(() => {
+                const play = HTMLMediaElement.prototype.play;
+                HTMLMediaElement.prototype.play = function () {
+                    return this.muted ? play.call(this) : Promise.reject(new DOMException('no sound unasked', 'NotAllowedError'));
+                };
+            })()");
+        }
+        await Page.AddInitScriptAsync("(" + Watch + ")()");
+        await OpenAsync("alerts.html");
+
+        Hub.PublishUnlock(Achievement(104));
+        await UntilCuesAsync("end", 1);
+        JsonElement[] log = await LogAsync();
+
+        Assert.That(Cues(log), Is.EqualTo(new[] { "playing", "in", "out", "end" }), "the video carries the alert, not the built-in animation");
+        JsonElement @in = Cue(log, "in");
+        Assert.That((@in.GetProperty("muted").GetBoolean(), @in.GetProperty("volume").GetDouble()), Is.EqualTo((muted, level)));
     }
 
     [TestCase("Left", "translate(200px, 0px)", "Down", "translate(0px, 200px)")]

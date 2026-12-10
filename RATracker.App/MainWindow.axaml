@@ -340,7 +340,7 @@
                                                                     ToolTip.Tip="A WebM (best in OBS: it keeps transparency) or an MP4."/>
                                                             <Button Name="ClearVideo" Content="Clear" Command="{Binding ClearCommand}"/>
                                                         </StackPanel>
-                                                        <Grid ColumnDefinitions="110,140,24,110,140" RowDefinitions="Auto,Auto,Auto,Auto,Auto" RowSpacing="6">
+                                                        <Grid ColumnDefinitions="110,140,24,110,140" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="6">
                                                             <TextBlock Text="X" VerticalAlignment="Center"/>
                                                             <NumericUpDown Grid.Column="1" Value="{Binding X}" Minimum="-4000" Maximum="8000" Increment="1" FormatString="0"/>
                                                             <TextBlock Grid.Column="3" Text="Y" VerticalAlignment="Center"/>
@@ -361,6 +361,12 @@
                                                             <NumericUpDown Grid.Row="4" Grid.Column="1" Value="{Binding InSpeed}" Minimum="0" Maximum="10000" Increment="50" FormatString="0"/>
                                                             <TextBlock Grid.Row="4" Grid.Column="3" Text="Out speed (ms)" VerticalAlignment="Center"/>
                                                             <NumericUpDown Grid.Row="4" Grid.Column="4" Value="{Binding OutSpeed}" Minimum="0" Maximum="10000" Increment="50" FormatString="0"/>
+                                                            <TextBlock Grid.Row="5" Text="Volume" VerticalAlignment="Center"/>
+                                                            <Slider Name="VideoVolume" Grid.Row="5" Grid.Column="1" Grid.ColumnSpan="3" Value="{Binding Volume}" Minimum="0" Maximum="100"
+                                                                    SmallChange="1" LargeChange="10" IsSnapToTickEnabled="True" TickFrequency="1"
+                                                                    ToolTip.Tip="The video's own sound; 0 mutes it. In OBS, tick 'Control audio via OBS' on the Browser source to mix it there."/>
+                                                            <TextBlock Grid.Row="5" Grid.Column="4" Classes="muted" VerticalAlignment="Center"
+                                                                       Text="{Binding Volume, StringFormat='{}{0:0}%'}"/>
                                                         </Grid>
                                                     </StackPanel>
                                                 </Border>

@@ -597,8 +597,9 @@ public class DashboardViewModelTests
         Video("Achievement").Scale = 1.234m;
         Video("Mastery").InTime = 250;
         Video("Mastery").OutDirection = "Right";
+        Video("Mastery").Volume = 42.4;
 
-        Assert.That(published, Has.Count.EqualTo(10).And.All.EqualTo("settings"), "one each");
+        Assert.That(published, Has.Count.EqualTo(11).And.All.EqualTo("settings"), "one each");
         Assert.Multiple(() =>
         {
             Assert.That((Settings.EnableMasteryAlerts, Settings.AlertNotificationWidth, Settings.AlertBadgeSize, Settings.AlertBadgePlacement),
@@ -606,6 +607,7 @@ public class DashboardViewModelTests
             Assert.That((Settings.AlertAchievementLeft, Settings.AlertAchievementTop), Is.EqualTo((100.0, 40.0)));
             Assert.That((Settings.CustomAchievementX, Settings.CustomAchievementScale), Is.EqualTo((300.0, 1.23)), "the scale in hundredths");
             Assert.That((Settings.CustomMasteryInTime, Settings.CustomMasteryOutDirection), Is.EqualTo((250, "Right")));
+            Assert.That(Settings.CustomMasteryVolume, Is.EqualTo(42), "a whole percent");
         });
         JsonElement alerts = PublishedAlerts();
         Assert.Multiple(() =>
@@ -619,6 +621,7 @@ public class DashboardViewModelTests
             Assert.That(alerts.GetProperty("achievementVideo").GetProperty("scale").GetDouble(), Is.EqualTo(1.23));
             Assert.That(alerts.GetProperty("masteryVideo").GetProperty("inTime").GetInt32(), Is.EqualTo(250));
             Assert.That(alerts.GetProperty("masteryVideo").GetProperty("outDirection").GetString(), Is.EqualTo("Right"));
+            Assert.That(alerts.GetProperty("masteryVideo").GetProperty("volume").GetInt32(), Is.EqualTo(42));
         });
     }
 

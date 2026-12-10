@@ -153,7 +153,9 @@ picked on the dashboard, unless its URL has `set=`.
 The **Alerts** page switches unlock and mastery alerts on or off and shapes the alert panel (size, padding,
 corners, where the badge sits, spacing, its place in the OBS source); Reset gives back the panel's shape. Each
 kind of alert can play your own video (WebM, or MP4) behind the panel, which comes in and leaves at the times
-you set, as in the WPF app; without one, or if it can't play, the panel slides in and out on its own. The page
+you set, as in the WPF app; without one, or if it can't play, the panel slides in and out on its own. A video
+plays muted unless you raise its **Volume**; tick **Control audio via OBS** on the Browser source to mix that
+sound in OBS. The page
 also sends test alerts, including a subset unlock and a subset mastery in the set's colours. **Edit layout**
 opens the alerts page in your browser with a sample alert pinned and your video looping: drag the panel and
 the video into place, scroll on the video to scale it, and the readout gives the OBS source size the layout

@@ -308,6 +308,7 @@ public class AppSettings
     public int CustomAchievementOutSpeed { get => AlertsOverlay.AchievementVideo.OutSpeed; set => AlertsOverlay.AchievementVideo.OutSpeed = value; }
     public string CustomAchievementInDirection { get => AlertsOverlay.AchievementVideo.InDirection; set => AlertsOverlay.AchievementVideo.InDirection = value; }
     public string CustomAchievementOutDirection { get => AlertsOverlay.AchievementVideo.OutDirection; set => AlertsOverlay.AchievementVideo.OutDirection = value; }
+    public int CustomAchievementVolume { get => AlertsOverlay.AchievementVideo.Volume; set => AlertsOverlay.AchievementVideo.Volume = value; }
 
     public bool CustomMasteryEnabled { get => AlertsOverlay.MasteryVideo.Enabled; set => AlertsOverlay.MasteryVideo.Enabled = value; }
     public string CustomMasteryVideoPath { get => AlertsOverlay.MasteryVideo.Path; set => AlertsOverlay.MasteryVideo.Path = value; }
@@ -320,6 +321,7 @@ public class AppSettings
     public int CustomMasteryOutSpeed { get => AlertsOverlay.MasteryVideo.OutSpeed; set => AlertsOverlay.MasteryVideo.OutSpeed = value; }
     public string CustomMasteryInDirection { get => AlertsOverlay.MasteryVideo.InDirection; set => AlertsOverlay.MasteryVideo.InDirection = value; }
     public string CustomMasteryOutDirection { get => AlertsOverlay.MasteryVideo.OutDirection; set => AlertsOverlay.MasteryVideo.OutDirection = value; }
+    public int CustomMasteryVolume { get => AlertsOverlay.MasteryVideo.Volume; set => AlertsOverlay.MasteryVideo.Volume = value; }
 
     #endregion
 

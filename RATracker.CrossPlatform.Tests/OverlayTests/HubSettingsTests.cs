@@ -93,7 +93,7 @@ public class HubSettingsTests
         JsonElement video = alerts.GetProperty("masteryVideo");
         Assert.That(video.EnumerateObject().Select(p => p.Name), Is.EquivalentTo(new[]
         {
-            "enabled", "x", "y", "scale", "inTime", "outTime", "inSpeed", "outSpeed", "inDirection", "outDirection", "src",
+            "enabled", "x", "y", "scale", "inTime", "outTime", "inSpeed", "outSpeed", "inDirection", "outDirection", "volume", "src",
         }), "no path");
         Assert.That(video.GetProperty("src").ValueKind, Is.EqualTo(JsonValueKind.Null), "the file doesn't exist");
     }

@@ -168,6 +168,7 @@
     video.onerror = video.onended = video.ontimeupdate = video.onloadedmetadata = null;
     video.pause();
     video.loop = false;
+    video.muted = true;
     video.removeAttribute('src');
     video.removeAttribute('data-src');
     video.load();
@@ -181,7 +182,15 @@
     const { el, kind } = item;
     const failed = new Promise(resolve => { video.onerror = resolve; });
     video.src = settings.src;
-    const playing = await Promise.race([video.play().then(() => true, () => false), failed.then(() => false), sleep(5000).then(() => false)]);
+    // Its own sound at the set volume. OBS lets a page play sound unasked; a browser may not, and then it plays muted.
+    const volume = Math.min(Math.max(Number(settings.volume) || 0, 0), 100) / 100;
+    video.volume = volume;
+    video.muted = volume === 0;
+    const play = () => video.play().then(() => true, e => {
+      if (e && e.name === 'NotAllowedError' && !video.muted) { video.muted = true; return play(); }
+      return false;
+    });
+    const playing = await Promise.race([play(), failed.then(() => false), sleep(5000).then(() => false)]);
     if (!playing) { stopVideo(); return false; }
     place(settings);
     video.classList.add('on');

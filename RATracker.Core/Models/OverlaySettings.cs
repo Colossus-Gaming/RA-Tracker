@@ -176,4 +176,7 @@ public sealed class AlertVideoSettings
     public string InDirection { get; set; } = "Static";
 
     public string OutDirection { get; set; } = "Up";
+
+    /// <summary>The video's own sound, 0 (muted, as in the WPF app) to 100 percent.</summary>
+    public int Volume { get; set; }
 }

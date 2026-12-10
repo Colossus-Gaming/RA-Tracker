@@ -159,15 +159,16 @@ public class ObsBrowserSourceTests
 
     /// <summary>
     /// A custom alert video with an alpha channel in a real Browser source: fully clear around what the video
-    /// draws, the panel in at the video's In time (0.8 s) and out at its Out time (2.8 s), and nothing left once
-    /// the video ends. Explicit as above, plus RAT_OBS_ALPHA_VIDEO: a 4 s, 320 x 180 VP9 WebM with alpha that draws
-    /// a magenta disc of radius 60 in its middle on a clear background. ffmpeg makes one:
-    ///   ffmpeg -f lavfi -i "color=c=black@0.0:s=320x180:d=4:r=30,format=rgba,geq=r='255':g='0':b='255':a='if(lt(hypot(X-160\,Y-90)\,60)\,255\,0)'" -c:v libvpx-vp9 -pix_fmt yuva420p -auto-alt-ref 0 alpha.webm
+    /// draws, the panel in at the video's In time (0.8 s) and out at its Out time (2.8 s), nothing left once the
+    /// video ends, and its sound in OBS at the volume set (the source's "Control audio via OBS" on). Explicit as
+    /// above, plus RAT_OBS_ALPHA_VIDEO: a 4 s, 320 x 180 VP9 WebM with alpha that draws a magenta disc of radius 60
+    /// in its middle on a clear background, with a tone. ffmpeg makes one:
+    ///   ffmpeg -f lavfi -i "color=c=black@0.0:s=320x180:d=4:r=30,format=rgba,geq=r='255':g='0':b='255':a='if(lt(hypot(X-160\,Y-90)\,60)\,255\,0)'" -f lavfi -i sine=frequency=440:duration=4 -c:v libvpx-vp9 -pix_fmt yuva420p -auto-alt-ref 0 -c:a libopus alpha.webm
     /// </summary>
     [Test]
     public async Task AnAlertVideoWithAlpha_IsClearAroundWhatItDraws_AndCuesThePanel()
     {
-        List<Frame> frames = await PlayAnAlert(VideoOrIgnore("RAT_OBS_ALPHA_VIDEO"), "alpha");
+        (List<Frame> frames, double loudest) = await PlayAnAlert(VideoOrIgnore("RAT_OBS_ALPHA_VIDEO"), "alpha", volume: 50);
         bool Disc(Frame f) => f.Disc > 2000;
         int firstPanel = frames.FindIndex(f => f.Panel), lastPanel = frames.FindLastIndex(f => f.Panel);
         Assert.Multiple(() =>
@@ -179,6 +180,7 @@ public class ObsBrowserSourceTests
             Assert.That(frames.Take(Math.Max(firstPanel, 0)).Any(Disc), Is.True, "the video starts before the panel comes in");
             Assert.That(frames.Skip(lastPanel + 1).Any(Disc), Is.True, "the panel leaves before the video ends");
             Assert.That(frames[^1].Drawn, Is.False, "nothing is left once the video has ended");
+            Assert.That(loudest, Is.GreaterThan(0.01), "its sound reaches OBS: the source's meter moves");
         });
     }
 
@@ -190,7 +192,7 @@ public class ObsBrowserSourceTests
     [Test]
     public async Task AnMp4AlertVideo_Plays()
     {
-        List<Frame> frames = await PlayAnAlert(VideoOrIgnore("RAT_OBS_MP4_VIDEO"), "mp4");
+        (List<Frame> frames, _) = await PlayAnAlert(VideoOrIgnore("RAT_OBS_MP4_VIDEO"), "mp4");
         Assert.That(frames.Max(f => f.VideoCover), Is.GreaterThan(0.9), "the video covers its place in some frame: it plays");
     }
 
@@ -206,8 +208,9 @@ public class ObsBrowserSourceTests
     /// <summary>What one screenshot of the alerts source shows.</summary>
     private sealed record Frame(double Seconds, bool Drawn, bool Panel, int Disc, int CornerAlpha, double VideoCover);
 
-    // An unlock in an alerts source playing this video, watched from the first thing it draws until 6 s later.
-    private static async Task<List<Frame>> PlayAnAlert(string video, string label)
+    // An unlock in an alerts source playing this video, watched from the first thing it draws until 6 s later; and
+    // the loudest the source's audio meter read meanwhile (0 to 1).
+    private static async Task<(List<Frame>, double)> PlayAnAlert(string video, string label, int volume = 0)
     {
         string outDir = Environment.GetEnvironmentVariable("RAT_OBS_OUT") ?? TestContext.CurrentContext.WorkDirectory;
         Directory.CreateDirectory(outDir);
@@ -219,16 +222,18 @@ public class ObsBrowserSourceTests
             AchievementVideo = new AlertVideoSettings
             {
                 Enabled = true, Path = video, X = VideoLeft, Y = VideoTop, Scale = 1,
-                InTime = 800, OutTime = 2800, InSpeed = 0, OutSpeed = 300, InDirection = "Static", OutDirection = "Up",
+                InTime = 800, OutTime = 2800, InSpeed = 0, OutSpeed = 300, InDirection = "Static", OutDirection = "Up", Volume = volume,
             },
         };
         string scene = "RAT alert video " + Guid.NewGuid().ToString("N")[..6];
         string input = scene + " alerts";
         List<Frame> frames = new();
+        List<JsonNode> events = new();
         try
         {
             await using LiveHost host = await LiveHost.StartAsync(); // sends these settings to the page
-            using Obs obs = await Obs.Connect(Environment.GetEnvironmentVariable("RAT_OBS_URL")!, Environment.GetEnvironmentVariable("RAT_OBS_PASSWORD"));
+            using Obs obs = await Obs.Connect(Environment.GetEnvironmentVariable("RAT_OBS_URL")!, Environment.GetEnvironmentVariable("RAT_OBS_PASSWORD"),
+                events: 1 << 16); // InputVolumeMeters
             string? previous = await ProgramSceneIfNotLive(obs);
             await obs.Call("CreateScene", new { sceneName = scene });
             try
@@ -242,7 +247,7 @@ public class ObsBrowserSourceTests
                 await obs.Call("CreateInput", new
                 {
                     sceneName = scene, inputName = input, inputKind = "browser_source",
-                    inputSettings = new { url = host.Page("alerts.html").ToString(), width = 800, height = 200 },
+                    inputSettings = new { url = host.Page("alerts.html").ToString(), width = 800, height = 200, reroute_audio = true },
                 });
 
                 // An alert shows only an unlock that arrives while the page is connected, and OBS says nothing about
@@ -280,14 +285,25 @@ public class ObsBrowserSourceTests
                 await obs.TryCall("RemoveScene", new { sceneName = scene });
                 await obs.TryCall("RemoveInput", new { inputName = scene + " backdrop" });
                 await obs.TryCall("RemoveInput", new { inputName = input });
+                events.AddRange(obs.Events);
             }
         }
         finally
         {
             settings.AlertsOverlay = saved;
         }
-        return frames;
+        return (frames, Loudest(input, events));
     }
+
+    // The highest level obs-websocket's InputVolumeMeters events gave the input, on any channel.
+    private static double Loudest(string input, IEnumerable<JsonNode> events) => events
+        .Where(e => (string?)e["eventType"] == "InputVolumeMeters")
+        .SelectMany(e => e["eventData"]!["inputs"]!.AsArray())
+        .Where(i => (string?)i!["inputName"] == input)
+        .SelectMany(i => i!["inputLevelsMul"]!.AsArray().SelectMany(channel => channel!.AsArray()))
+        .Select(level => (double)level!)
+        .DefaultIfEmpty(0)
+        .Max();
 
     private static Frame Look(Png shot, double seconds)
     {
@@ -463,12 +479,16 @@ public class ObsBrowserSourceTests
         private readonly ClientWebSocket _socket = new();
         private int _lastId;
 
-        public static async Task<Obs> Connect(string url, string? password)
+        /// <summary>The events OBS sent while a call waited for its answer: those of <c>events</c> at Connect.</summary>
+        public List<JsonNode> Events { get; } = new();
+
+        /// <param name="events">obs-websocket's event subscription bits, such as 1 &lt;&lt; 16 for InputVolumeMeters.</param>
+        public static async Task<Obs> Connect(string url, string? password, int events = 0)
         {
             Obs obs = new();
             await obs._socket.ConnectAsync(new Uri(url), CancellationToken.None);
             JsonNode? auth = (await obs.Receive())["d"]?["authentication"];
-            JsonObject identify = new() { ["rpcVersion"] = 1, ["eventSubscriptions"] = 0 };
+            JsonObject identify = new() { ["rpcVersion"] = 1, ["eventSubscriptions"] = events };
             if (auth != null)
                 identify["authentication"] = Hash(Hash(password + (string?)auth["salt"]) + (string?)auth["challenge"]);
             await obs.Send(new JsonObject { ["op"] = 1, ["d"] = identify });
@@ -491,6 +511,8 @@ public class ObsBrowserSourceTests
             while (true)
             {
                 JsonNode message = await Receive();
+                if ((int?)message["op"] == 5)
+                    Events.Add(message["d"]!);
                 if ((int?)message["op"] != 7 || (string?)message["d"]?["requestId"] != id)
                     continue;
                 JsonNode status = message["d"]!["requestStatus"]!;

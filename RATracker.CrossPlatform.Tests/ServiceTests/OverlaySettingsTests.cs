@@ -128,7 +128,7 @@ public class OverlaySettingsTests
             {
                 Assert.That((video.Enabled, video.Path, video.X, video.Y, video.Scale, video.InTime, video.OutTime, video.InSpeed, video.OutSpeed),
                     Is.EqualTo((false, "", 0.0, 0.0, 1.0, 0, 5200, 0, 700)));
-                Assert.That((video.InDirection, video.OutDirection), Is.EqualTo(("Static", "Up")));
+                Assert.That((video.InDirection, video.OutDirection, video.Volume), Is.EqualTo(("Static", "Up", 0)), "muted, as in the WPF app");
             }
         });
     }
@@ -207,6 +207,7 @@ public class OverlaySettingsTests
         }
         Assert.That(after.ContainsKey("alertsOverlay"), Is.False, "the alerts page has no section of its own");
         Assert.That(((bool)after["enableAchievementAlerts"]!, (bool)after["enableMasteryAlerts"]!), Is.EqualTo((true, true)), "the new switches");
+        Assert.That(((int)after["customAchievementVolume"]!, (int)after["customMasteryVolume"]!), Is.EqualTo((0, 0)), "the new volumes: muted");
         Assert.That(JsonSerializer.Serialize(new SettingsService(_folder).Settings), Is.EqualTo(JsonSerializer.Serialize(service.Settings)), "read back alike");
     }
 

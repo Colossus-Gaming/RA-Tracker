@@ -61,7 +61,8 @@ public abstract class PageFixture
         _playwright = await Playwright.CreateAsync();
         try
         {
-            _browser = await _playwright.Chromium.LaunchAsync();
+            // As OBS starts its browser: a page may play sound unasked (an alert video at its volume).
+            _browser = await _playwright.Chromium.LaunchAsync(new() { Args = new[] { "--autoplay-policy=no-user-gesture-required" } });
         }
         catch (PlaywrightException e) when (e.Message.Contains("Executable doesn't exist"))
         {

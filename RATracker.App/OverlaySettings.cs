@@ -424,6 +424,13 @@ public sealed partial class AlertVideoOptions : ObservableObject
         set { if (SetProperty(V.OutSpeed, (int)Math.Max(0, value), v => V.OutSpeed = v)) _changed(); }
     }
 
+    /// <summary>The video's own sound in percent; 0 mutes it.</summary>
+    public double Volume
+    {
+        get => V.Volume;
+        set { if (SetProperty(V.Volume, (int)Math.Clamp(Math.Round(value), 0, 100), v => V.Volume = v)) _changed(); }
+    }
+
     // A saved direction in the WPF app's old upper case ("STATIC") shows as its name; it is saved anew only when changed.
     public string InDirection
     {
@@ -443,7 +450,7 @@ public sealed partial class AlertVideoOptions : ObservableObject
     public void Refresh()
     {
         foreach (string property in new[] { nameof(Enabled), nameof(Path), nameof(FileName), nameof(X), nameof(Y), nameof(Scale),
-            nameof(InTime), nameof(OutTime), nameof(InSpeed), nameof(OutSpeed), nameof(InDirection), nameof(OutDirection) })
+            nameof(InTime), nameof(OutTime), nameof(InSpeed), nameof(OutSpeed), nameof(InDirection), nameof(OutDirection), nameof(Volume) })
         {
             OnPropertyChanged(property);
         }
