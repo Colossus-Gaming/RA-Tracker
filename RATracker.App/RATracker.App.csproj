@@ -5,6 +5,7 @@
          (RATracker.Overlays) inside its own process, so the dashboard and the OBS pages share one
          tracker and one stream-label writer. -->
     <OutputType>WinExe</OutputType>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
     <TargetFramework>net8.0</TargetFramework>
     <AssemblyName>RATracker.App</AssemblyName>
     <RootNamespace>RATracker.App</RootNamespace>
