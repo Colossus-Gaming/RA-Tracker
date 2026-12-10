@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>RA Tracker - User Info</title>
+<link rel="stylesheet" href="overlay.css">
+<style>
+  /* The WPF window: a box that fills the source (400 x 200 by default), rows centred vertically. */
+  #box { display: none; position: absolute; inset: 5px; flex-direction: column; justify-content: center; padding: 15px;
+         background: rgba(50, 50, 50, .78); border: 3px solid #ffd700; border-radius: 8px; box-shadow: 2px 2px 15px rgba(0, 0, 0, .6); }
+  .row { display: flex; align-items: baseline; gap: 10px; margin: 4px 0; line-height: 1.2; white-space: nowrap;
+         /* The WPF outline: the text drawn 2px out in eight directions. */
+         text-shadow: -2px -2px #000, 0 -2px #000, 2px -2px #000, -2px 0 #000, 2px 0 #000, -2px 2px #000, 0 2px #000, 2px 2px #000; }
+  .label { font-size: var(--label-size); font-weight: 700; }
+  .value { font-size: var(--value-size); }
+</style>
+</head>
+<body>
+<div id="box">
+  <div class="row" id="rank"><span class="label">Rank:</span><span class="value"></span></div>
+  <div class="row" id="points"><span class="label">Points:</span><span class="value"></span></div>
+  <div class="row" id="truePoints"><span class="label">True Points:</span><span class="value"></span></div>
+  <div class="row" id="ratio"><span class="label">Ratio:</span><span class="value"></span></div>
+</div>
+<script src="overlay.js"></script>
+<script>
+  // Recommended OBS source size: 400 x 200 (the WPF window's default). The box fills whatever size you give it.
+  // Options, set in the app's Overlay Settings or as query parameters, which win:
+  // ?rank=0 ?points=0 ?truePoints=0 ?ratio=0 hide that row (all shown by default).
+  // ?labelSize=18 ?valueSize=24 set the label and value font sizes in px.
+  const $ = id => document.getElementById(id);
+  function apply() {
+    const style = document.documentElement.style;
+    style.setProperty('--label-size', option('labelSize', 18) + 'px');
+    style.setProperty('--value-size', option('valueSize', 24) + 'px');
+    for (const row of ['rank', 'points', 'truePoints', 'ratio']) $(row).style.display = option(row, true) ? '' : 'none';
+  }
+
+  // Like the WPF overlay, values are replaced in place, without animation (the user event repeats every 30 s).
+  const set = (row, text) => { $(row).querySelector('.value').textContent = text; };
+  listen({
+    user: u => {
+      $('box').style.display = 'flex';
+      set('rank', u.rank > 0 ? '#' + u.rank.toLocaleString() : 'No Rank'); // 0: unranked, as the stream label says
+      set('points', u.points.toLocaleString());
+      set('truePoints', u.truePoints.toLocaleString());
+      set('ratio', (u.points ? u.truePoints / u.points : 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
+    },
+  }, { page: 'user', apply });
+</script>
+</body>
+</html>

@@ -83,4 +83,21 @@
   <data name="Dash_NoRank" xml:space="preserve"><value>Sem classificação</value></data>
   <data name="Status_ApiKeyMissing" xml:space="preserve"><value>Sem chave da API Web - o tracker nao consegue ler os teus jogos. Cola a chave acima.</value></data>
   <data name="Status_ApiKeyScrapeFailed" xml:space="preserve"><value>Nao foi possivel ler a chave da API Web automaticamente. Cola-a na caixa da chave.</value></data>
+  <data name="Tab_Dashboard" xml:space="preserve"><value>Painel</value></data>
+  <data name="Tab_OverlaySettings" xml:space="preserve"><value>Definições das sobreposições</value></data>
+  <data name="Dash_ObsHint" xml:space="preserve"><value>Adiciona no OBS uma fonte Navegador para cada sobreposição e cola o URL. As páginas já são transparentes.</value></data>
+  <data name="Common_Copy" xml:space="preserve"><value>Copiar</value></data>
+  <data name="Common_OpenFolder" xml:space="preserve"><value>Abrir pasta</value></data>
+  <data name="Dash_WriteLabels" xml:space="preserve"><value>Escrever ficheiros de etiquetas para a stream</value></data>
+  <data name="Dash_LabelsFolder" xml:space="preserve"><value>Ficheiros de texto para fontes de texto do OBS (Ler de ficheiro), em {0}</value></data>
+  <data name="Dash_AchievementList" xml:space="preserve"><value>Proezas</value></data>
+  <data name="Dash_ClickToFocus" xml:space="preserve"><value>Clica numa proeza bloqueada para a focar.</value></data>
+  <data name="Dash_OpenInBrowser" xml:space="preserve"><value>Abrir no navegador</value></data>
+  <data name="Header_FindKey" xml:space="preserve"><value>Encontrar a chave</value></data>
+  <data name="Header_SignIn" xml:space="preserve"><value>Iniciar sessão</value></data>
+  <data name="Header_SignInHelp" xml:space="preserve"><value>Abre o RetroAchievements numa janela: inicia sessão aí e a aplicação lê o teu nome de utilizador e a tua chave da API Web e guarda-os, a chave encriptada. A tua palavra-passe nunca chega à aplicação.</value></data>
+  <data name="Status_ReadingKey" xml:space="preserve"><value>Sessão iniciada. A ler a tua chave da API Web...</value></data>
+  <data name="Status_SignInWindow" xml:space="preserve"><value>Inicia sessão no RetroAchievements na janela que se abriu.</value></data>
+  <data name="Status_SignInCancelled" xml:space="preserve"><value>Início de sessão cancelado.</value></data>
+  <data name="Status_KeyFilled" xml:space="preserve"><value>Sessão iniciada. O nome de utilizador e a chave da API Web foram guardados: prime Iniciar.</value></data>
 </root>

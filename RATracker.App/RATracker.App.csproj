@@ -1,0 +1,40 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <!-- The desktop app for Windows, macOS and Linux (Avalonia). It runs the overlay host
+         (RATracker.Overlays) inside its own process, so the dashboard and the OBS pages share one
+         tracker and one stream-label writer. -->
+    <OutputType>WinExe</OutputType>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <TargetFramework>net8.0</TargetFramework>
+    <AssemblyName>RATracker.App</AssemblyName>
+    <RootNamespace>RATracker.App</RootNamespace>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Version>0.0.0</Version>
+    <WarningsAsErrors>$(WarningsAsErrors);CA1416</WarningsAsErrors>
+    <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Avalonia" Version="12.2.1" />
+    <PackageReference Include="Avalonia.Desktop" Version="12.2.1" />
+    <PackageReference Include="Avalonia.Themes.Fluent" Version="12.2.1" />
+    <PackageReference Include="Avalonia.Fonts.Inter" Version="12.2.1" />
+    <!-- The system's web view (WebView2, WKWebView, WebKitGTK or WPE) for the sign-in and the guide. 12.1.2 is
+         the newest; it needs Avalonia 12.0 or later. -->
+    <PackageReference Include="Avalonia.Controls.WebView" Version="12.1.2" />
+    <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\RATracker.Core\RATracker.Core.csproj" />
+    <ProjectReference Include="..\RATracker.Overlays\RATracker.Overlays.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The overlay pages beside the app, where OverlayApp looks for a published build's pages. -->
+    <None Include="..\RATracker.Overlays\wwwroot\**" LinkBase="wwwroot" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>

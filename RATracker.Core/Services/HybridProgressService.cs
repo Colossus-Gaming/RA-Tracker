@@ -1,7 +1,9 @@
 using System.Diagnostics;
 using System.Net;
 using System.Net.Http;
+using System.Runtime.ExceptionServices;
 using RATracker.Models;
+using RATracker.WPF.Http;
 using RATracker.WPF.Http.V1;
 using RATracker.WPF.Http.V2;
 
@@ -242,6 +244,7 @@ public class HybridProgressService : IProgressService, IDisposable
         }
 
         UserGameProgress? progress;
+        Exception? v1Failure = null;
         try
         {
             progress = await v1Task;
@@ -250,6 +253,7 @@ public class HybridProgressService : IProgressService, IDisposable
         {
             _logger.LogWarning(ex, "V1 user game progress failed");
             progress = null;
+            v1Failure = ex;
         }
 
         // Last-resort v2 fallback if v1 was unavailable or returned null.
@@ -264,6 +268,10 @@ public class HybridProgressService : IProgressService, IDisposable
                 _logger.LogWarning(ex, "V2 user game progress fallback failed");
             }
         }
+
+        // RetroAchievements down, rate limiting or answering nonsense: say so. Only a refused key comes back
+        // as null, for the caller to ask for a good one.
+        if (progress == null && v1Failure != null && !IsRefusedKey(v1Failure)) ExceptionDispatchInfo.Throw(v1Failure);
 
         if (progress == null || !enrichSets) return progress;
 
@@ -326,7 +334,9 @@ public class HybridProgressService : IProgressService, IDisposable
                 var existingIds = new HashSet<int>(progress.Achievements.Select(a => a.Id));
                 var added = 0;
                 var applied = 0;
-                foreach (var a in allAchievements)
+                // v2 names no default order for this list, so put each set in display order, as v1 gives
+                // the core set: the overlays show this list as is and focus its first locked achievement.
+                foreach (var a in allAchievements.OrderBy(a => a.SetType).ThenBy(a => a.SetId).ThenBy(a => a.DisplayOrder).ThenBy(a => a.Id))
                 {
                     if (a.SetId is not long setId || !nonCoreSetIds.Contains(setId)) continue;
                     if (!existingIds.Add(a.Id)) continue;
@@ -499,21 +509,23 @@ public class HybridProgressService : IProgressService, IDisposable
     {
         // v1 API_GetUserSummary returns everything the UI needs in a single call: UserName, Rank,
         // TotalPoints, TotalTruePoints, Motto, UserPic, LastGameID. The v2 user resource does NOT
-        // carry Rank or LastGameID (the UI would show "Rank #0"), so v1 is the right primary here.
+        // carry Rank or LastGameID, so it is no stand-in when v1 fails: it would show a ranked user as
+        // unranked. A refused key comes back as null, for the caller to ask for a good one; any other
+        // failure (RetroAchievements down, rate limiting) is thrown, so the caller can say what it was.
         if (_v1Service != null)
         {
             try
             {
-                var result = await _v1Service.GetUserSummaryAsync(userId, cancellationToken);
-                if (result != null) return result;
+                return await _v1Service.GetUserSummaryAsync(userId, cancellationToken);
             }
-            catch (Exception ex)
+            catch (Exception ex) when (IsRefusedKey(ex))
             {
-                _logger.LogWarning(ex, "V1 user summary failed");
+                _logger.LogWarning(ex, "V1 user summary refused the key");
+                return null;
             }
         }
 
-        // Fallback to v2 only if v1 is unavailable (rare).
+        // Only without v1 (a v2-only configuration).
         if (_v2Service != null)
         {
             try
@@ -530,6 +542,10 @@ public class HybridProgressService : IProgressService, IDisposable
     }
 
     #endregion
+
+    // v1's answer to a missing, wrong or regenerated key.
+    private static bool IsRefusedKey(Exception ex) =>
+        ex is HttpRequestException { StatusCode: HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden };
 
     public void Dispose()
     {
@@ -593,8 +609,9 @@ public class V1ProgressService : IProgressService, IDisposable
         }
         catch (Exception ex)
         {
+            // Not null: the caller would read RetroAchievements being down as a refused key.
             Debug.WriteLine($"[V1Progress] game={gameId} EXCEPTION {ex.GetType().Name}: {ex.Message}");
-            return null;
+            throw;
         }
     }
 
@@ -629,8 +646,10 @@ public class V1ProgressService : IProgressService, IDisposable
         }
         catch (Exception ex)
         {
+            // Not an empty list: the poll would read a refused key or a dropped connection as an account
+            // that has played nothing, and say so instead of showing the error.
             CrashLogger.WriteDiagnostic("v1", $"recently-played failed: {ex.GetType().Name}: {ex.Message}");
-            return new List<RecentlyPlayedGame>();
+            throw;
         }
     }
 
@@ -699,8 +718,9 @@ public class V1ProgressService : IProgressService, IDisposable
         }
         catch (Exception ex)
         {
+            // Not null, as for recently played: the caller tells a refused key from RetroAchievements trouble.
             CrashLogger.WriteDiagnostic("v1", $"user-summary failed: {ex.GetType().Name}: {ex.Message}");
-            return null;
+            throw;
         }
     }
 
@@ -719,7 +739,8 @@ internal class V1ApiClient : IDisposable
     private readonly HttpClient _httpClient;
     private readonly string _username;
     private readonly string _apiKey;
-    private const string BaseUrl = "https://retroachievements.org";
+    private readonly string BaseUrl = RaServer.Site;
+    private DateTime _waitUntil; // a 429's Retry-After: no request before then
 
     public V1ApiClient(string username, string apiKey)
     {
@@ -736,8 +757,17 @@ internal class V1ApiClient : IDisposable
         var sw = System.Diagnostics.Stopwatch.StartNew();
         try
         {
+            var wait = _waitUntil - DateTime.UtcNow;
+            if (wait > TimeSpan.Zero)
+            {
+                throw new HttpRequestException($"Rate limited (429): asking again in {Math.Ceiling(wait.TotalSeconds)} s.", null, HttpStatusCode.TooManyRequests);
+            }
             var response = await _httpClient.GetAsync(url, cancellationToken);
             sw.Stop();
+            if (response.StatusCode == HttpStatusCode.TooManyRequests && response.Headers.RetryAfter?.Delta is TimeSpan retryAfter)
+            {
+                _waitUntil = DateTime.UtcNow + retryAfter;
+            }
             if (!response.IsSuccessStatusCode)
             {
                 Debug.WriteLine($"[V1API] GET {logUrl} -> {(int)response.StatusCode} {response.ReasonPhrase} ({sw.ElapsedMilliseconds}ms)");
@@ -745,12 +775,15 @@ internal class V1ApiClient : IDisposable
                 // most useful line a tester can send back.
                 CrashLogger.WriteDiagnostic("v1",
                     $"GET {logUrl} -> {(int)response.StatusCode} {response.ReasonPhrase} ({sw.ElapsedMilliseconds}ms)");
-                return default;
+                // Throw rather than return nothing: "RA refused us" is not "the user has none".
+                response.EnsureSuccessStatusCode();
             }
 
             var json = await response.Content.ReadAsStringAsync(cancellationToken);
             Debug.WriteLine($"[V1API] GET {logUrl} -> 200 OK ({sw.ElapsedMilliseconds}ms, {json.Length} chars)");
             CrashLogger.WriteDiagnostic("v1", $"GET {logUrl} -> 200 OK ({sw.ElapsedMilliseconds}ms, {json.Length} chars)");
+            // An empty answer is a failure, not "nothing": no game, no recent games.
+            if (string.IsNullOrWhiteSpace(json)) throw new InvalidDataException("The response was empty.");
             return Newtonsoft.Json.JsonConvert.DeserializeObject<T>(json);
         }
         catch (Exception ex)

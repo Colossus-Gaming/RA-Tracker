@@ -1,0 +1,42 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <!-- The desktop app (RATracker.App): its view model, and its real window rendered headless (no display
+         needed), against the fake RetroAchievements and an in-process overlay host. Runs on Windows, macOS and
+         Linux in CI. NUnit 4, which Avalonia.Headless.NUnit needs; RATracker.CrossPlatform.Tests stays on 3. -->
+    <TargetFramework>net8.0</TargetFramework>
+    <AssemblyName>RATracker.App.Tests</AssemblyName>
+    <RootNamespace>RATracker.Tests</RootNamespace>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Avalonia.Headless.NUnit" Version="12.2.1" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.8.0" />
+    <PackageReference Include="NUnit" Version="4.5.1" />
+    <PackageReference Include="NUnit.Analyzers" Version="4.10.0" />
+    <PackageReference Include="NUnit3TestAdapter" Version="5.2.0" />
+    <PackageReference Include="WireMock.Net" Version="2.35.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\RATracker.App\RATracker.App.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="NUnit.Framework" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Shared with RATracker.CrossPlatform.Tests: the data-folder isolation, the fake RetroAchievements and the
+         /events reader. -->
+    <Compile Include="..\RATracker.CrossPlatform.Tests\TestEnvironment.cs" Link="TestEnvironment.cs" />
+    <Compile Include="..\RATracker.CrossPlatform.Tests\Support\FakeRa.cs" Link="Support\FakeRa.cs" />
+    <Compile Include="..\RATracker.CrossPlatform.Tests\Support\EventStream.cs" Link="Support\EventStream.cs" />
+  </ItemGroup>
+
+</Project>

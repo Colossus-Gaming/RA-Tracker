@@ -12,6 +12,10 @@ on:
 permissions:
   contents: write   # needed to create the release and upload assets
 
+# Avalonia's build tasks send telemetry unless this is set.
+env:
+  AVALONIA_TELEMETRY_OPTOUT: 1
+
 jobs:
   release:
     runs-on: windows-latest
@@ -65,9 +69,10 @@ jobs:
       - name: Restore
         run: dotnet restore "Retro Achievement Tracker.sln"
 
+      # Both test projects: the WPF tests and the cross-platform ones.
       - name: Unit tests
         run: >
-          dotnet test "Retro Achievement Tracker.Tests/Retro Achievement Tracker.Tests.csproj"
+          dotnet test "Retro Achievement Tracker.sln"
           -c Release
           --filter "TestCategory!=Integration"
 
@@ -182,7 +187,16 @@ jobs:
           gh release view $tag *> $null
           if ($LASTEXITCODE -ne 0) {
             Write-Host "Creating release $tag"
-            gh release create $tag --title $tag --generate-notes
+            # Notes for people upgrading, written ahead in docs/release-notes/after-<the release before this one>.md,
+            # go above GitHub's generated list (PR titles only). Keyed on the previous release, they show on this one alone.
+            $previous = gh release view --json tagName --jq .tagName 2> $null
+            $notes = "docs/release-notes/after-$previous.md"
+            if ($previous -and (Test-Path $notes)) {
+              Write-Host "Upgrade notes: $notes"
+              gh release create $tag --title $tag --generate-notes --notes-file $notes
+            } else {
+              gh release create $tag --title $tag --generate-notes
+            }
             if ($LASTEXITCODE -ne 0) { throw "Failed to create release $tag" }
           } else {
             Write-Host "Release $tag already exists; uploading assets to it"

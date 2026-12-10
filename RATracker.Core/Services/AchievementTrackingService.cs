@@ -222,6 +222,10 @@ public class AchievementTrackingService : IDisposable
 
                     result.GameUpdated = true;
 
+                    // Before the events below: their handlers read the new state, e.g. FindNextFocus
+                    // after the focused achievement unlocks must not find it still locked.
+                    CurrentProgress = newProgress;
+
                     if (isNewGame)
                     {
                         // Initialize tracker for new game (no unlocks detected on first load)
@@ -264,8 +268,6 @@ public class AchievementTrackingService : IDisposable
                             }
                         }
                     }
-
-                    CurrentProgress = newProgress;
                 }
                 else
                 {
@@ -442,7 +444,7 @@ public class AchievementTrackingService : IDisposable
     /// populated during API mapping. When no set membership is available (e.g. the V1 API,
     /// or a single-set game), the achievements are kept as a flat list.
     /// </summary>
-    private static GameInfo CreateGameInfoFromProgress(UserGameProgress progress)
+    public static GameInfo CreateGameInfoFromProgress(UserGameProgress progress)
     {
         var gameInfo = new GameInfo
         {

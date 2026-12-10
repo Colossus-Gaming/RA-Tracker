@@ -137,85 +137,53 @@ public class AppSettings
     /// </summary>
     public double FocusWindowHeight { get; set; } = 175;
 
-    /// <summary>
-    /// Gets or sets the badge size in the Focus overlay.
-    /// </summary>
-    public double FocusBadgeSize { get; set; } = 140;
+    // The focus page's look lives in FocusOverlay; these keys keep the settings.json the WPF app reads and writes.
+
+    public double FocusBadgeSize { get => FocusOverlay.BadgeSize; set => FocusOverlay.BadgeSize = value; }
+    public double FocusBadgeCornerRadius { get => FocusOverlay.BadgeRadius; set => FocusOverlay.BadgeRadius = value; }
+    public double FocusContainerCornerRadius { get => FocusOverlay.Radius; set => FocusOverlay.Radius = value; }
+    public double FocusContainerMargin { get => FocusOverlay.Margin; set => FocusOverlay.Margin = value; }
+    public double FocusContentSpacing { get => FocusOverlay.Spacing; set => FocusOverlay.Spacing = value; }
+    public bool FocusShowBadge { get => FocusOverlay.Badge; set => FocusOverlay.Badge = value; }
+    public bool FocusShowTitle { get => FocusOverlay.Title; set => FocusOverlay.Title = value; }
+    public bool FocusShowLine { get => FocusOverlay.Line; set => FocusOverlay.Line = value; }
+    public bool FocusShowPoints { get => FocusOverlay.Points; set => FocusOverlay.Points = value; }
+    public bool FocusShowDescription { get => FocusOverlay.Description; set => FocusOverlay.Description = value; }
+    public double FocusTitleFontSize { get => FocusOverlay.TitleSize; set => FocusOverlay.TitleSize = value; }
+    public double FocusPointsFontSize { get => FocusOverlay.PointsSize; set => FocusOverlay.PointsSize = value; }
+    public double FocusDescriptionFontSize { get => FocusOverlay.DescriptionSize; set => FocusOverlay.DescriptionSize = value; }
 
     /// <summary>
-    /// Gets or sets the badge corner radius in the Focus overlay.
-    /// </summary>
-    public double FocusBadgeCornerRadius { get; set; } = 5;
-
-    /// <summary>
-    /// Gets or sets the container corner radius in the Focus overlay.
-    /// </summary>
-    public double FocusContainerCornerRadius { get; set; } = 8;
-
-    /// <summary>
-    /// Gets or sets the container margin in the Focus overlay.
-    /// </summary>
-    public double FocusContainerMargin { get; set; } = 5;
-
-    /// <summary>
-    /// Gets or sets the content spacing in the Focus overlay.
-    /// </summary>
-    public double FocusContentSpacing { get; set; } = 15;
-
-    /// <summary>
-    /// Gets or sets whether to show the badge in the Focus overlay.
-    /// </summary>
-    public bool FocusShowBadge { get; set; } = true;
-
-    /// <summary>
-    /// Gets or sets whether to show the title in the Focus overlay.
-    /// </summary>
-    public bool FocusShowTitle { get; set; } = true;
-
-    /// <summary>
-    /// Gets or sets whether to show the separator line in the Focus overlay.
-    /// </summary>
-    public bool FocusShowLine { get; set; } = true;
-
-    /// <summary>
-    /// Gets or sets whether to show the points in the Focus overlay.
-    /// </summary>
-    public bool FocusShowPoints { get; set; } = true;
-
-    /// <summary>
-    /// Gets or sets whether to show the description in the Focus overlay.
-    /// </summary>
-    public bool FocusShowDescription { get; set; } = true;
-
-    /// <summary>
-    /// Gets or sets the title font size in the Focus overlay.
-    /// </summary>
-    public double FocusTitleFontSize { get; set; } = 26;
-
-    /// <summary>
-    /// Gets or sets the points font size in the Focus overlay.
-    /// </summary>
-    public double FocusPointsFontSize { get; set; } = 36;
-
-    /// <summary>
-    /// Gets or sets the description font size in the Focus overlay.
-    /// </summary>
-    public double FocusDescriptionFontSize { get; set; } = 16;
-
-    /// <summary>
-    /// Gets or sets the mastery info font size in the Focus overlay.
+    /// Gets or sets the mastery info font size in the Focus overlay (WPF only: the browser page shows no mastery).
     /// </summary>
     public double FocusMasteryFontSize { get; set; } = 20;
 
-    /// <summary>
-    /// Gets or sets the separator line height in the Focus overlay.
-    /// </summary>
-    public double FocusLineHeight { get; set; } = 4;
+    public double FocusLineHeight { get => FocusOverlay.LineHeight; set => FocusOverlay.LineHeight = value; }
+    public double FocusLineMargin { get => FocusOverlay.LineMargin; set => FocusOverlay.LineMargin = value; }
 
-    /// <summary>
-    /// Gets or sets the separator line margin in the Focus overlay.
-    /// </summary>
-    public double FocusLineMargin { get; set; } = 8;
+    #endregion
+
+    #region Overlay Pages
+
+    // One object per overlay page (see OverlaySettings.cs). A settings.json from before these existed has none of
+    // their sections and gets the defaults.
+
+    /// <summary>focus.html. Saved in the Focus* keys above, not as a section of its own.</summary>
+    [JsonIgnore]
+    public FocusOverlaySettings FocusOverlay { get; set; } = new();
+
+    public UserInfoOverlaySettings UserInfoOverlay { get; set; } = new();
+
+    public GameInfoOverlaySettings GameInfoOverlay { get; set; } = new();
+
+    public GameProgressOverlaySettings GameProgressOverlay { get; set; } = new();
+
+    /// <summary>recent.html; its time zone is RecentUnlocksAutoDetectTimezone and RecentUnlocksTimezoneId.</summary>
+    public RecentUnlocksOverlaySettings RecentUnlocksOverlay { get; set; } = new();
+
+    public AchievementListOverlaySettings AchievementListOverlay { get; set; } = new();
+
+    public RelatedMediaOverlaySettings RelatedMediaOverlay { get; set; } = new();
 
     #endregion
 
@@ -300,116 +268,60 @@ public class AppSettings
 
     #endregion
 
-    #region Alert Container Shape
+    #region Alerts
+
+    /// <summary>alerts.html. Saved in the Alert*, Custom* and Enable*Alerts keys below, not as a section of its own.</summary>
+    [JsonIgnore]
+    public AlertsOverlaySettings AlertsOverlay { get; set; } = new();
 
     /// <summary>
-    /// Gets or sets the Alerts overlay window width. Persisted like the Focus overlay's, so a window
-    /// sized to fit a scaled custom video survives a restart instead of resetting to the default.
+    /// The WPF Alerts window's size. Kept for the WPF app; the browser page has none (OBS sets the source's size).
     /// </summary>
     public double AlertsWindowWidth { get; set; } = 550;
 
-    /// <summary>Gets or sets the Alerts overlay window height.</summary>
     public double AlertsWindowHeight { get; set; } = 250;
 
-    /// <summary>Gets or sets the alert panel's X position inside the overlay window.</summary>
-    public double AlertAchievementLeft { get; set; } = 20;
+    // The alerts page's look lives in AlertsOverlay; these keys keep the settings.json the WPF app reads and writes.
+    // Enable*Alerts are new: the WPF app's switches were never saved (nor used).
 
-    /// <summary>Gets or sets the alert panel's Y position inside the overlay window.</summary>
-    public double AlertAchievementTop { get; set; } = 20;
+    public bool EnableAchievementAlerts { get => AlertsOverlay.Unlocks; set => AlertsOverlay.Unlocks = value; }
+    public bool EnableMasteryAlerts { get => AlertsOverlay.Masteries; set => AlertsOverlay.Masteries = value; }
+    public double AlertAchievementLeft { get => AlertsOverlay.Left; set => AlertsOverlay.Left = value; }
+    public double AlertAchievementTop { get => AlertsOverlay.Top; set => AlertsOverlay.Top = value; }
+    public double AlertNotificationWidth { get => AlertsOverlay.Width; set => AlertsOverlay.Width = value; }
+    public double AlertNotificationHeight { get => AlertsOverlay.Height; set => AlertsOverlay.Height = value; }
+    public double AlertContainerPadding { get => AlertsOverlay.Padding; set => AlertsOverlay.Padding = value; }
+    public double AlertContainerCornerRadius { get => AlertsOverlay.Radius; set => AlertsOverlay.Radius = value; }
+    public string AlertBadgePlacement { get => AlertsOverlay.Badge; set => AlertsOverlay.Badge = value; }
+    public double AlertBadgeSize { get => AlertsOverlay.BadgeSize; set => AlertsOverlay.BadgeSize = value; }
+    public double AlertBadgeCornerRadius { get => AlertsOverlay.BadgeRadius; set => AlertsOverlay.BadgeRadius = value; }
+    public double AlertContentSpacing { get => AlertsOverlay.Spacing; set => AlertsOverlay.Spacing = value; }
 
-    /// <summary>Gets or sets the alert container width in px.</summary>
-    public double AlertNotificationWidth { get; set; } = 500;
+    public bool CustomAchievementEnabled { get => AlertsOverlay.AchievementVideo.Enabled; set => AlertsOverlay.AchievementVideo.Enabled = value; }
+    public string CustomAchievementVideoPath { get => AlertsOverlay.AchievementVideo.Path; set => AlertsOverlay.AchievementVideo.Path = value; }
+    public double CustomAchievementX { get => AlertsOverlay.AchievementVideo.X; set => AlertsOverlay.AchievementVideo.X = value; }
+    public double CustomAchievementY { get => AlertsOverlay.AchievementVideo.Y; set => AlertsOverlay.AchievementVideo.Y = value; }
+    public double CustomAchievementScale { get => AlertsOverlay.AchievementVideo.Scale; set => AlertsOverlay.AchievementVideo.Scale = value; }
+    public int CustomAchievementInTime { get => AlertsOverlay.AchievementVideo.InTime; set => AlertsOverlay.AchievementVideo.InTime = value; }
+    public int CustomAchievementOutTime { get => AlertsOverlay.AchievementVideo.OutTime; set => AlertsOverlay.AchievementVideo.OutTime = value; }
+    public int CustomAchievementInSpeed { get => AlertsOverlay.AchievementVideo.InSpeed; set => AlertsOverlay.AchievementVideo.InSpeed = value; }
+    public int CustomAchievementOutSpeed { get => AlertsOverlay.AchievementVideo.OutSpeed; set => AlertsOverlay.AchievementVideo.OutSpeed = value; }
+    public string CustomAchievementInDirection { get => AlertsOverlay.AchievementVideo.InDirection; set => AlertsOverlay.AchievementVideo.InDirection = value; }
+    public string CustomAchievementOutDirection { get => AlertsOverlay.AchievementVideo.OutDirection; set => AlertsOverlay.AchievementVideo.OutDirection = value; }
+    public int CustomAchievementVolume { get => AlertsOverlay.AchievementVideo.Volume; set => AlertsOverlay.AchievementVideo.Volume = value; }
 
-    /// <summary>Gets or sets the alert container height in px. 0 sizes the container to its content.</summary>
-    public double AlertNotificationHeight { get; set; }
-
-    /// <summary>Gets or sets the padding between the container edge and its contents.</summary>
-    public double AlertContainerPadding { get; set; } = 15;
-
-    /// <summary>Gets or sets the container corner radius.</summary>
-    public double AlertContainerCornerRadius { get; set; } = 10;
-
-    /// <summary>Gets or sets where the badge sits: Left, Right, Top, Bottom or Hidden.</summary>
-    public string AlertBadgePlacement { get; set; } = "Left";
-
-    /// <summary>Gets or sets the badge edge length in px.</summary>
-    public double AlertBadgeSize { get; set; } = 96;
-
-    /// <summary>Gets or sets the badge corner radius.</summary>
-    public double AlertBadgeCornerRadius { get; set; } = 5;
-
-    /// <summary>Gets or sets the gap between the badge and the text.</summary>
-    public double AlertContentSpacing { get; set; } = 15;
-
-    #endregion
-
-    #region Custom Alert Videos
-
-    /// <summary>Gets or sets whether achievement unlocks play a custom video alert.</summary>
-    public bool CustomAchievementEnabled { get; set; }
-
-    /// <summary>Gets or sets the path to the custom achievement alert video (.webm).</summary>
-    public string CustomAchievementVideoPath { get; set; } = string.Empty;
-
-    /// <summary>Gets or sets the custom achievement video's X offset in px (may be negative).</summary>
-    public double CustomAchievementX { get; set; }
-
-    /// <summary>Gets or sets the custom achievement video's Y offset in px (may be negative).</summary>
-    public double CustomAchievementY { get; set; }
-
-    /// <summary>Gets or sets the scale multiplier applied to the video's native width.</summary>
-    public double CustomAchievementScale { get; set; } = 1.0;
-
-    /// <summary>Gets or sets the video position (ms) at which the panel animates in.</summary>
-    public int CustomAchievementInTime { get; set; }
-
-    /// <summary>Gets or sets the video position (ms) at which the panel animates out.</summary>
-    public int CustomAchievementOutTime { get; set; } = 5200;
-
-    /// <summary>Gets or sets the in-animation duration (ms). 0 snaps into place.</summary>
-    public int CustomAchievementInSpeed { get; set; }
-
-    /// <summary>Gets or sets the out-animation duration (ms).</summary>
-    public int CustomAchievementOutSpeed { get; set; } = 700;
-
-    /// <summary>Gets or sets whether masteries play a custom video alert.</summary>
-    public bool CustomMasteryEnabled { get; set; }
-
-    /// <summary>Gets or sets the path to the custom mastery alert video (.webm).</summary>
-    public string CustomMasteryVideoPath { get; set; } = string.Empty;
-
-    /// <summary>Gets or sets the custom mastery video's X offset in px (may be negative).</summary>
-    public double CustomMasteryX { get; set; }
-
-    /// <summary>Gets or sets the custom mastery video's Y offset in px (may be negative).</summary>
-    public double CustomMasteryY { get; set; }
-
-    /// <summary>Gets or sets the scale multiplier applied to the video's native width.</summary>
-    public double CustomMasteryScale { get; set; } = 1.0;
-
-    /// <summary>Gets or sets the video position (ms) at which the panel animates in.</summary>
-    public int CustomMasteryInTime { get; set; }
-
-    /// <summary>Gets or sets the video position (ms) at which the panel animates out.</summary>
-    public int CustomMasteryOutTime { get; set; } = 5200;
-
-    /// <summary>Gets or sets the in-animation duration (ms). 0 snaps into place.</summary>
-    public int CustomMasteryInSpeed { get; set; }
-
-    /// <summary>Gets or sets the out-animation duration (ms).</summary>
-    public int CustomMasteryOutSpeed { get; set; } = 700;
-
-    /// <summary>Gets or sets the custom achievement in-animation direction.</summary>
-    public string CustomAchievementInDirection { get; set; } = "Static";
-
-    /// <summary>Gets or sets the custom achievement out-animation direction.</summary>
-    public string CustomAchievementOutDirection { get; set; } = "Up";
-
-    /// <summary>Gets or sets the custom mastery in-animation direction.</summary>
-    public string CustomMasteryInDirection { get; set; } = "Static";
-
-    /// <summary>Gets or sets the custom mastery out-animation direction.</summary>
-    public string CustomMasteryOutDirection { get; set; } = "Up";
+    public bool CustomMasteryEnabled { get => AlertsOverlay.MasteryVideo.Enabled; set => AlertsOverlay.MasteryVideo.Enabled = value; }
+    public string CustomMasteryVideoPath { get => AlertsOverlay.MasteryVideo.Path; set => AlertsOverlay.MasteryVideo.Path = value; }
+    public double CustomMasteryX { get => AlertsOverlay.MasteryVideo.X; set => AlertsOverlay.MasteryVideo.X = value; }
+    public double CustomMasteryY { get => AlertsOverlay.MasteryVideo.Y; set => AlertsOverlay.MasteryVideo.Y = value; }
+    public double CustomMasteryScale { get => AlertsOverlay.MasteryVideo.Scale; set => AlertsOverlay.MasteryVideo.Scale = value; }
+    public int CustomMasteryInTime { get => AlertsOverlay.MasteryVideo.InTime; set => AlertsOverlay.MasteryVideo.InTime = value; }
+    public int CustomMasteryOutTime { get => AlertsOverlay.MasteryVideo.OutTime; set => AlertsOverlay.MasteryVideo.OutTime = value; }
+    public int CustomMasteryInSpeed { get => AlertsOverlay.MasteryVideo.InSpeed; set => AlertsOverlay.MasteryVideo.InSpeed = value; }
+    public int CustomMasteryOutSpeed { get => AlertsOverlay.MasteryVideo.OutSpeed; set => AlertsOverlay.MasteryVideo.OutSpeed = value; }
+    public string CustomMasteryInDirection { get => AlertsOverlay.MasteryVideo.InDirection; set => AlertsOverlay.MasteryVideo.InDirection = value; }
+    public string CustomMasteryOutDirection { get => AlertsOverlay.MasteryVideo.OutDirection; set => AlertsOverlay.MasteryVideo.OutDirection = value; }
+    public int CustomMasteryVolume { get => AlertsOverlay.MasteryVideo.Volume; set => AlertsOverlay.MasteryVideo.Volume = value; }
 
     #endregion
 

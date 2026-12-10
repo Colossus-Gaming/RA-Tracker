@@ -13,8 +13,6 @@ namespace RATracker.WPF.Services;
 /// </summary>
 public class SettingsService
 {
-    private static readonly Lazy<SettingsService> _instance = new(() => new SettingsService());
-    
     private readonly string _settingsDirectory;
     private readonly string _settingsFilePath;
     private readonly JsonSerializerOptions _jsonOptions;
@@ -29,13 +27,24 @@ public class SettingsService
     public static SettingsService Instance => _instance.Value;
 
     /// <summary>
-    /// Creates a new SettingsService instance.
+    /// The app's per-user data folder: %APPDATA%\RATracker on Windows, ~/.config/RATracker on macOS
+    /// and Linux. Outside the install folder, so it survives updates and is writable everywhere
+    /// (a macOS app bundle or a Linux AppImage is not). RATRACKER_DATA_DIR points it elsewhere, so the
+    /// tests never touch the real settings, key or labels.
     /// </summary>
-    private SettingsService()
+    public static string DataDirectory { get; } = Environment.GetEnvironmentVariable("RATRACKER_DATA_DIR") is { Length: > 0 } dir
+        ? dir
+        : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "RATracker");
+
+    private static readonly Lazy<SettingsService> _instance = new(() => new SettingsService(DataDirectory));
+
+    /// <summary>
+    /// Loads the settings.json in <paramref name="directory"/>. The app uses <see cref="Instance"/>; the tests load
+    /// a folder of their own to prove what a file saved and what an older one loads as.
+    /// </summary>
+    internal SettingsService(string directory)
     {
-        _settingsDirectory = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
-            "RATracker");
+        _settingsDirectory = directory;
         _settingsFilePath = Path.Combine(_settingsDirectory, "settings.json");
 
         _jsonOptions = new JsonSerializerOptions

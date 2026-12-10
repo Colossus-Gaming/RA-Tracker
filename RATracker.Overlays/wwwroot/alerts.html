@@ -1,0 +1,342 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>RA Tracker - Alerts</title>
+<link rel="stylesheet" href="overlay.css">
+<!--
+  Unlock and mastery alerts, one at a time. OBS Browser source: 800 x 200 (the layout editor shows the size a
+  layout needs). The app's Alerts settings apply live; a URL parameter wins over the app's setting:
+    seconds=7          how long the built-in alert stays on screen
+    unlocks=0          no unlock alerts; masteries=0: no mastery alerts
+    left=20 top=20     the panel's place in px
+    width=500          the panel's width; 0 fits the content. height=0: the same
+    padding=15 radius=10 spacing=15 badgeSize=96 badgeRadius=5
+    badge=left         where the badge sits: left, right, top, bottom or hidden
+  With a custom video (set in the app) the video carries the alert: the panel comes in and leaves at the video's In and
+  Out times. Without one, or if it can't play, the panel fades and slides in and out on its own.
+  ?preview plays sample alerts; ?preview&edit is the layout editor.
+-->
+<style>
+  #stage { position: absolute; inset: 0; }
+  #video { position: absolute; display: none; }
+  #video.on { display: block; }
+  .card { position: absolute; left: var(--left); top: var(--top); width: var(--width); height: var(--height); box-sizing: border-box;
+          display: flex; align-items: center; gap: var(--spacing); padding: var(--padding);
+          background: rgba(20, 22, 34, .92); border: 2px solid #5b8def; border-radius: var(--radius); opacity: 0; }
+  .card.mastery { border-color: #e8b923; }
+  .card.subset { border-color: var(--accent); }
+  .card > img { width: var(--badge-size); height: var(--badge-size); border-radius: var(--badge-radius); flex: none; object-fit: cover; }
+  #stage[data-badge=right] .card { flex-direction: row-reverse; }
+  #stage[data-badge=top] .card { flex-direction: column; align-items: stretch; }
+  #stage[data-badge=bottom] .card { flex-direction: column-reverse; align-items: stretch; }
+  #stage[data-badge=top] .card > img, #stage[data-badge=bottom] .card > img { align-self: center; }
+  #stage[data-badge=hidden] .card > img { display: none; }
+  .text { flex: 1; min-width: 0; }
+  .heading { font-size: 13px; letter-spacing: .08em; text-transform: uppercase; color: #9fb7ff; }
+  .mastery .heading { color: #e8b923; }
+  .title { font-size: 20px; font-weight: 700; }
+  .line { font-size: 15px; opacity: .85; }
+  /* A subset's corner badge, in its set's colour (the WPF app's AchievementSetVisuals). */
+  .set-badge { position: absolute; top: -6px; right: -6px; padding: 2px 8px; border-radius: 8px; background: var(--accent);
+               font-size: 12px; font-weight: 700; box-shadow: 0 1px 6px rgba(0, 0, 0, .6); }
+
+  /* The layout editor: a dark checkerboard, so the panel shows in a browser; the source's frame; the controls. */
+  body.editing { background: repeating-conic-gradient(#2a2a2a 0 25%, #333 0 50%) 0 0 / 20px 20px; }
+  .editing .card { opacity: 1; outline: 2px dashed #ff9500; outline-offset: 3px; cursor: move; }
+  .editing #video { outline: 2px solid #00a0ff; cursor: move; }
+  #frame { position: absolute; left: 0; top: 0; border: 1px dashed #ff9500; pointer-events: none; display: none; }
+  .editing #frame { display: block; }
+  #editor { position: fixed; right: 12px; bottom: 12px; padding: 8px 10px; border: 1px solid #00a0ff; border-radius: 4px;
+            background: rgba(16, 16, 16, .92); font: 12px system-ui, sans-serif; text-shadow: none; }
+  #editor b { color: #00a0ff; }
+  #readout { font-family: Consolas, monospace; white-space: pre; margin: 6px 0; }
+  #editor .hint { color: #9aa0a6; }
+</style>
+</head>
+<body>
+<div id="stage"><video id="video" muted playsinline></video><div id="frame"></div></div>
+<script src="overlay.js"></script>
+<script>
+  const seconds = Number(query.get('seconds')) || 7;
+  const stage = document.getElementById('stage');
+  const video = document.getElementById('video');
+  const editing = preview && query.has('edit');
+  const queue = [];
+  let busy = false;
+  let kind = 'achievement', pinned = null, drag = null; // the layout editor's
+
+  // AchievementSetVisuals.cs. Core and Unknown keep the standard look.
+  const accents = { Bonus: '#9B59D6', Specialty: '#2EA3FF', Exclusive: '#FF5757', Challenge: '#FFB300' };
+
+  function card(kind, image, heading, title, line, setType) {
+    const el = make('div', 'card ' + kind);
+    if (image) { const img = make('img'); img.src = image; el.append(img); }
+    const text = make('div', 'text');
+    text.append(make('div', 'heading', heading), make('div', 'title', title), make('div', 'line', line));
+    el.append(text);
+    const accent = accents[setType];
+    if (accent) {
+      el.classList.add('subset');
+      el.style.setProperty('--accent', accent);
+      el.append(make('div', 'set-badge', setType.toUpperCase()));
+    }
+    return el;
+  }
+
+  const unlockCard = a => card('unlock', a.badge, a.set ? 'Achievement unlocked · ' + a.set : 'Achievement unlocked',
+                               a.title, a.description + ' (' + a.points + ' pts)', a.setType);
+  const masteryCard = g => card('mastery', g.icon, g.set ? 'Mastered · ' + g.set : 'Mastered', g.title,
+                                g.console + ' · ' + g.achievements + ' achievements · ' + g.points + ' pts', g.setType);
+
+  // What ?preview shows: the sample game's focus unlocked, and the sample game mastered.
+  const samples = {
+    unlock: () => sample.focus(),
+    mastery() { const g = sample.game(); return { title: g.title, console: g.console, icon: g.icon, achievements: g.total, points: g.totalPoints }; },
+  };
+
+  // A kind's video settings; src is the host's URL for the file, null without one.
+  const videoOf = kind => pushed[(kind === 'mastery' ? 'mastery' : 'achievement') + 'Video'] || {};
+
+  // ---- Animation: the WPF app's. In eases out with a slight overshoot, out eases in; Static only fades. -----------
+
+  const offsets = { up: [0, 200], down: [0, -200], left: [200, 0], right: [-200, 0] };
+  function shift(direction, sign) {
+    const [x, y] = offsets[String(direction).toLowerCase()] || [0, 0];
+    return x || y ? `translate(${sign * x}px, ${sign * y}px)` : 'none';
+  }
+  function animateIn(el, direction, ms) {
+    el.classList.add('in');
+    return el.animate([{ opacity: 0, transform: shift(direction, 1) }, { opacity: 1, transform: 'none' }],
+                      { duration: Math.max(0, ms), easing: 'cubic-bezier(.3, 1.25, .6, 1)', fill: 'forwards' });
+  }
+  function animateOut(el, direction, ms) {
+    el.classList.remove('in');
+    return el.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: shift(direction, -1) }],
+                      { duration: Math.max(0, ms), easing: 'cubic-bezier(.55, .055, .675, .19)', fill: 'forwards' });
+  }
+
+  // Tells whoever listens (the tests) where an alert is: in, out (at a video time, in ms) and end.
+  function cue(name, kind, time) {
+    document.dispatchEvent(new CustomEvent('alertcue', { detail: { cue: name, kind, time } }));
+  }
+
+  // ---- The queue: one alert at a time ----------------------------------------------------------------------------
+
+  async function next() {
+    const item = queue.shift();
+    if (!item) {
+      busy = false;
+      if (preview) { await sleep(1500); if (!busy) playSamples(); }
+      return;
+    }
+    busy = true;
+    stage.append(item.el);
+    const settings = videoOf(item.kind);
+    if (!(settings.src && await playVideo(item, settings))) await builtIn(item.el, settings);
+    item.el.remove();
+    cue('end', item.kind);
+    next();
+  }
+
+  function enqueue(kind, el) {
+    if (editing || !option(kind === 'mastery' ? 'masteries' : 'unlocks', true)) return; // a switched-off kind shows nothing
+    queue.push({ kind, el });
+    if (!busy) next();
+  }
+
+  function playSamples() {
+    enqueue('unlock', unlockCard(samples.unlock()));
+    enqueue('mastery', masteryCard(samples.mastery()));
+  }
+
+  // Without a video: in, ?seconds on screen, out, in the kind's directions.
+  async function builtIn(el, settings) {
+    animateIn(el, settings.inDirection, 500);
+    await sleep(seconds * 1000);
+    animateOut(el, settings.outDirection, 500);
+    await sleep(600);
+  }
+
+  function place(settings) {
+    video.style.left = settings.x + 'px';
+    video.style.top = settings.y + 'px';
+    video.style.width = video.videoWidth * settings.scale + 'px'; // the scale multiplies the video's own width
+  }
+
+  function stopVideo() {
+    video.onerror = video.onended = video.ontimeupdate = video.onloadedmetadata = null;
+    video.pause();
+    video.loop = false;
+    video.muted = true;
+    video.removeAttribute('src');
+    video.removeAttribute('data-src');
+    video.load();
+    video.classList.remove('on');
+  }
+
+  // The video carries the alert, as in the WPF app (OnVideoPosition): the panel comes in when the video reaches its In
+  // time and leaves at its Out time, so the text can land on a chosen frame. False when the video can't play before
+  // the panel came in (missing, broken): the built-in animation then.
+  async function playVideo(item, settings) {
+    const { el, kind } = item;
+    const failed = new Promise(resolve => { video.onerror = resolve; });
+    video.src = settings.src;
+    // Its own sound at the set volume. OBS lets a page play sound unasked; a browser may not, and then it plays muted.
+    const volume = Math.min(Math.max(Number(settings.volume) || 0, 0), 100) / 100;
+    video.volume = volume;
+    video.muted = volume === 0;
+    const play = () => video.play().then(() => true, e => {
+      if (e && e.name === 'NotAllowedError' && !video.muted) { video.muted = true; return play(); }
+      return false;
+    });
+    const playing = await Promise.race([play(), failed.then(() => false), sleep(5000).then(() => false)]);
+    if (!playing) { stopVideo(); return false; }
+    place(settings);
+    video.classList.add('on');
+
+    let shown = null, gone = null, over = false;
+    const check = () => {
+      const ms = video.currentTime * 1000;
+      if (!shown && ms >= settings.inTime) { shown = animateIn(el, settings.inDirection, settings.inSpeed); cue('in', kind, ms); }
+      if (shown && !gone && ms >= settings.outTime) { gone = animateOut(el, settings.outDirection, settings.outSpeed); cue('out', kind, ms); }
+    };
+    const tick = () => { if (!over) { check(); requestAnimationFrame(tick); } };
+    video.ontimeupdate = check;
+    tick();
+    // Until it ends or fails, or stops moving for 5 s, so a stalled video can't hold up the alerts behind it.
+    const stalled = (async () => { let last = -1; while (!over && video.currentTime !== last) { last = video.currentTime; await sleep(5000); } })();
+    await Promise.race([new Promise(resolve => { video.onended = resolve; }), failed, stalled]);
+    over = true;
+    // A video shorter than its Out time: the panel still leaves.
+    if (shown && !gone) { gone = animateOut(el, settings.outDirection, settings.outSpeed); cue('out', kind, video.currentTime * 1000); }
+    if (gone) await gone.finished;
+    stopVideo();
+    return true;
+  }
+
+  // ---- Settings ----------------------------------------------------------------------------------------------------
+
+  function apply() {
+    const px = (name, fallback) => option(name, fallback) + 'px';
+    const fit = (name, fallback) => option(name, fallback) > 0 ? option(name, fallback) + 'px' : 'auto';
+    const vars = {
+      '--left': px('left', 20), '--top': px('top', 20), '--width': fit('width', 500), '--height': fit('height', 0),
+      '--padding': px('padding', 15), '--radius': px('radius', 10), '--spacing': px('spacing', 15),
+      '--badge-size': px('badgeSize', 96), '--badge-radius': px('badgeRadius', 5),
+    };
+    for (const [name, value] of Object.entries(vars)) stage.style.setProperty(name, value);
+    stage.dataset.badge = String(option('badge', 'Left')).toLowerCase();
+    if (editing) layout();
+  }
+
+  listen({
+    unlock: a => enqueue('unlock', unlockCard(a)),
+    mastery: g => enqueue('mastery', masteryCard(g)),
+  }, { page: 'alerts', apply });
+
+  // ---- ?preview&edit: the layout editor ------------------------------------------------------------------------------
+  // A sample panel stays on screen with the chosen kind's video looping behind it. Drag the panel to move it, drag
+  // anywhere else to move the video, turn the mouse wheel to scale the video. Each change is saved in the app and sent
+  // to OBS at once.
+
+  function edit() {
+    document.body.classList.add('editing');
+    const editor = make('div');
+    editor.id = 'editor';
+    const pick = make('select');
+    pick.id = 'kind';
+    for (const [value, label] of [['achievement', 'Achievement'], ['mastery', 'Mastery']]) {
+      const o = make('option', null, label); o.value = value; pick.append(o);
+    }
+    pick.addEventListener('change', () => { kind = pick.value; pin(); });
+    const title = make('div');
+    title.append(make('b', null, 'EDIT LAYOUT'), ' · video: ', pick);
+    const readout = make('div');
+    readout.id = 'readout';
+    editor.append(title, readout, make('div', 'hint', 'Drag the panel to move it. Drag elsewhere to move the video; the wheel scales it.'));
+    document.body.append(editor);
+
+    stage.addEventListener('pointerdown', e => {
+      const onPanel = e.target.closest('.card');
+      if (e.button !== 0 || (!onPanel && !videoOf(kind).src)) return;
+      const settings = videoOf(kind);
+      drag = onPanel ? { what: 'panel', x: option('left', 20), y: option('top', 20) } : { what: 'video', x: settings.x, y: settings.y };
+      Object.assign(drag, { startX: e.clientX, startY: e.clientY });
+      stage.setPointerCapture(e.pointerId);
+      e.preventDefault();
+    });
+    stage.addEventListener('pointermove', e => {
+      if (!drag) return;
+      const x = Math.round(drag.x + e.clientX - drag.startX), y = Math.round(drag.y + e.clientY - drag.startY);
+      if (drag.what === 'panel') Object.assign(pushed, { left: x, top: y });
+      else Object.assign(videoOf(kind), { x, y });
+      apply();
+    });
+    stage.addEventListener('pointerup', () => {
+      if (!drag) return;
+      const what = drag.what;
+      drag = null;
+      const settings = videoOf(kind);
+      save(what === 'panel' ? { left: option('left', 20), top: option('top', 20) } : { video: kind, x: settings.x, y: settings.y });
+    });
+    stage.addEventListener('wheel', e => {
+      e.preventDefault();
+      const settings = videoOf(kind);
+      if (!settings.src) return;
+      settings.scale = Math.min(10, Math.max(0.05, Math.round((settings.scale + (e.deltaY < 0 ? 0.05 : -0.05)) * 100) / 100));
+      apply();
+      save({ video: kind, scale: settings.scale });
+    }, { passive: false });
+    pin();
+  }
+
+  // Same-origin JSON: the host takes it from this app's own pages only.
+  function save(change) {
+    fetch('/alerts/layout', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(change) });
+  }
+
+  // The kind's sample panel, held in place, and its video looping.
+  function pin() {
+    pinned?.remove();
+    pinned = kind === 'mastery' ? masteryCard(samples.mastery()) : unlockCard(samples.unlock());
+    pinned.classList.add('in');
+    stage.append(pinned);
+    stopVideo();
+    layout();
+  }
+
+  // Puts the video and the frame where the settings say, and shows the numbers.
+  function layout() {
+    if (!pinned) return;
+    const settings = videoOf(kind);
+    if (!settings.src) stopVideo();
+    else if (video.getAttribute('data-src') !== settings.src) {
+      video.setAttribute('data-src', settings.src);
+      video.src = settings.src;
+      video.loop = true;
+      video.onloadedmetadata = () => layout();
+      video.play().catch(() => {});
+      video.classList.add('on');
+    }
+    if (settings.src && video.videoWidth) place(settings);
+    const panel = pinned.getBoundingClientRect();
+    const shown = settings.src && video.videoWidth ? video.getBoundingClientRect() : null;
+    const width = Math.ceil(Math.max(800, panel.right, shown ? shown.right : 0));
+    const height = Math.ceil(Math.max(200, panel.bottom, shown ? shown.bottom : 0));
+    const frame = document.getElementById('frame');
+    frame.style.width = width + 'px';
+    frame.style.height = height + 'px';
+    const n = v => Math.round(v);
+    document.getElementById('readout').textContent =
+      `panel  ${n(panel.left)}, ${n(panel.top)}  (${n(panel.width)} × ${n(panel.height)})\n`
+      + (shown ? `video  ${n(settings.x)}, ${n(settings.y)}  × ${settings.scale.toFixed(2)}  (${n(shown.width)} × ${n(shown.height)})\n`
+               : `video  none: pick one in the app and switch it on\n`)
+      + `OBS source  ${width} × ${height}`;
+  }
+
+  if (editing) edit();
+  else if (preview) playSamples();
+</script>
+</body>
+</html>

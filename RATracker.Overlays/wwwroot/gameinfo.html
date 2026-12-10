@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<!--
+  Game Info: the game's badge, title, console, developer, publisher, genre and release, as the WPF overlay shows
+  them, in a box that fills the source. OBS source: 500 x 320 (the WPF window's default). A row the game has no
+  value for is left out.
+  Options, set in the app's Overlay Settings or as query parameters, which win:
+    ?badge=0 ?title=0 ?console=0 ?developer=0 ?publisher=0 ?genre=0 ?released=0   hide that part (all shown by default)
+    ?badgeSize=96 ?labelSize=16 ?valueSize=18 ?titleSize=22                       sizes in px
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>RA Tracker - Game Info</title>
+<link rel="stylesheet" href="overlay.css">
+<style>
+  #box { display: none; position: absolute; inset: 5px; align-items: center; gap: 15px; padding: 15px;
+         background: rgba(50, 50, 50, .78); border: 3px solid #ffd700; border-radius: 8px; box-shadow: 2px 2px 15px rgba(0, 0, 0, .6); }
+  #badge { flex: none; align-self: flex-start; width: var(--badge-size); height: var(--badge-size); border-radius: 5px; object-fit: cover; }
+  #rows { flex: 1; min-width: 0; }
+  .row { display: flex; align-items: baseline; gap: 10px; margin: 4px 0; line-height: 1.2;
+         /* The WPF outline: the text drawn 2px out in eight directions. */
+         text-shadow: -2px -2px #000, 0 -2px #000, 2px -2px #000, -2px 0 #000, 2px 0 #000, -2px 2px #000, 0 2px #000, 2px 2px #000; }
+  .label { flex: none; font-size: var(--label-size); font-weight: 700; }
+  .value { min-width: 0; font-size: var(--value-size); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #title .value { font-size: var(--title-size); font-weight: 700; white-space: normal; }
+</style>
+</head>
+<body>
+<div id="box">
+  <img id="badge" alt="">
+  <div id="rows">
+    <div class="row" id="title"><span class="label">Title:</span><span class="value"></span></div>
+    <div class="row" id="console"><span class="label">Console:</span><span class="value"></span></div>
+    <div class="row" id="developer"><span class="label">Developer:</span><span class="value"></span></div>
+    <div class="row" id="publisher"><span class="label">Publisher:</span><span class="value"></span></div>
+    <div class="row" id="genre"><span class="label">Genre:</span><span class="value"></span></div>
+    <div class="row" id="released"><span class="label">Released:</span><span class="value"></span></div>
+  </div>
+</div>
+<script src="overlay.js"></script>
+<script>
+  const $ = id => document.getElementById(id);
+  const rows = ['title', 'console', 'developer', 'publisher', 'genre', 'released'];
+  const value = row => $(row).querySelector('.value');
+
+  function apply() {
+    const style = document.documentElement.style;
+    style.setProperty('--badge-size', option('badgeSize', 96) + 'px');
+    style.setProperty('--label-size', option('labelSize', 16) + 'px');
+    style.setProperty('--value-size', option('valueSize', 18) + 'px');
+    style.setProperty('--title-size', option('titleSize', 22) + 'px');
+    $('badge').style.display = option('badge', true) && $('badge').hasAttribute('src') ? '' : 'none';
+    for (const row of rows) $(row).style.display = option(row, true) && value(row).textContent ? '' : 'none';
+  }
+
+  // As the WPF overlay: "Legend of Zelda, The - A Link to the Past" reads "The Legend of Zelda - A Link to the Past".
+  function title(t) {
+    const i = t.indexOf(', The');
+    return i < 0 ? t : 'The ' + t.slice(0, i) + t.slice(i + 5);
+  }
+
+  // Replaced in place, without animation: the game event repeats every 30 s.
+  listen({
+    game: g => {
+      $('box').style.display = 'flex';
+      if (g.icon) $('badge').src = g.icon; else $('badge').removeAttribute('src');
+      const values = { title: title(g.title || ''), console: g.console, developer: g.developer, publisher: g.publisher, genre: g.genre, released: g.released };
+      for (const row of rows) value(row).textContent = values[row] || '';
+      apply();
+    },
+  }, { page: 'gameinfo', apply });
+</script>
+</body>
+</html>

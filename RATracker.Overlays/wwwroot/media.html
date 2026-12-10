@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>RA Tracker - Related Media</title>
+<link rel="stylesheet" href="overlay.css">
+<style>
+  /* The frame fills the source (640 × 480 by default, as the WPF window), so resizing the source resizes it. */
+  #panel { position: absolute; inset: 5px; border: 3px solid #ffd700; border-radius: 8px;
+           background: rgba(50, 50, 50, .78); box-shadow: 0 3px 15px rgba(0, 0, 0, .6);
+           opacity: 0; transform: scale(.95); transition: opacity .3s cubic-bezier(.33, 1, .68, 1), transform .3s cubic-bezier(.33, 1, .68, 1); }
+  #panel.in { opacity: 1; transform: none; transition-duration: .5s; }
+  #area { position: absolute; inset: 10px; display: flex; align-items: center; justify-content: center; }
+  #art { display: block; border-radius: 5px; }
+</style>
+</head>
+<body>
+<div id="panel"><div id="area"><img id="art" alt=""></div></div>
+<script src="overlay.js"></script>
+<script>
+  // Query parameters (defaults are the WPF app's); the radii are also set in the app's Overlay Settings, and a
+  // query parameter wins:
+  //   ?image=boxArt     which artwork: boxArt, title (title screen), ingame (screenshot) or icon
+  //   ?radius=8         corner radius of the frame, in px
+  //   ?imageRadius=5    corner radius of the picture, in px
+  const pick = option('image', 'boxArt');
+  const $ = id => document.getElementById(id);
+  const panel = $('panel'), area = $('area'), art = $('art');
+  function apply() {
+    panel.style.borderRadius = option('radius', 8) + 'px';
+    art.style.borderRadius = option('imageRadius', 5) + 'px';
+  }
+
+  // Stretch="Uniform": scale the picture up or down to fit the frame, keeping its shape and its rounded corners.
+  function fit() {
+    const scale = Math.min(area.clientWidth / art.naturalWidth, area.clientHeight / art.naturalHeight);
+    art.style.width = art.naturalWidth * scale + 'px';
+    art.style.height = art.naturalHeight * scale + 'px';
+  }
+  addEventListener('resize', () => { if (art.naturalWidth) fit(); });
+
+  // No picture (the game has none, or it fails to load): hide the frame rather than show it empty.
+  art.addEventListener('load', () => { fit(); panel.classList.add('in'); });
+  art.addEventListener('error', () => panel.classList.remove('in'));
+
+  let shown = null;
+  listen({
+    game: async g => {
+      const url = (pick === 'icon' ? g.icon : g.images[pick]) || '';
+      if (url === shown) return; // the game event repeats every 30 s
+      shown = url;
+      if (panel.classList.contains('in')) { panel.classList.remove('in'); await sleep(400); }
+      if (url !== shown) return; // another game arrived while this one faded out
+      if (url) art.src = url; else art.removeAttribute('src');
+    },
+  }, { page: 'media', apply });
+</script>
+</body>
+</html>

@@ -313,42 +313,10 @@ public partial class LoginWindow : Window
             // Small delay for React/Inertia to hydrate
             await Task.Delay(1500);
 
-            // RA uses Inertia.js (Laravel + React). The full API key is in the page props JSON
-            // embedded in the <div id="app" data-page="..."> element.
-            var result = await LoginWebView.CoreWebView2.ExecuteScriptAsync(@"
-                (function() {
-                    // Method 1: Extract from Inertia page props (most reliable)
-                    var appEl = document.getElementById('app');
-                    if (appEl) {
-                        var pageData = appEl.getAttribute('data-page');
-                        if (pageData) {
-                            try {
-                                var parsed = JSON.parse(pageData);
-                                var key = parsed?.props?.userSettings?.apiKey;
-                                if (key && key.length > 10) return key;
-                            } catch(e) {}
-                        }
-                    }
-
-                    // Method 2: Try __page global (Inertia stores page object)
-                    if (window.__page && window.__page.props) {
-                        var key2 = window.__page.props.userSettings?.apiKey;
-                        if (key2 && key2.length > 10) return key2;
-                    }
-
-                    // Method 3: Scan for Inertia app instance
-                    try {
-                        var inertiaEl = document.querySelector('[data-page]');
-                        if (inertiaEl) {
-                            var pd = JSON.parse(inertiaEl.getAttribute('data-page'));
-                            var key3 = pd?.props?.userSettings?.apiKey;
-                            if (key3 && key3.length > 10) return key3;
-                        }
-                    } catch(e) {}
-
-                    return '';
-                })()
-            ");
+            // RA uses Inertia.js (Laravel + React): the full API key is in the page props JSON. The script, shared with the
+            // new app and tested against the fake site, reads it where Inertia 3 (the site since 2026) puts it, a
+            // <script data-page="app" type="application/json"> element, or where older versions did, #app's data-page.
+            var result = await LoginWebView.CoreWebView2.ExecuteScriptAsync(RATracker.WPF.Http.RaSignIn.ReadApiKey);
 
             var key = result?.Trim('"');
             if (!string.IsNullOrEmpty(key) && key.Length > 10)

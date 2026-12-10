@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <!-- Plain net8.0 like RATracker.Core: this host runs on macOS, Linux and Windows. It drives the
+         core's tracking loop and serves each overlay as a page for an OBS Browser Source, so no
+         desktop UI framework is involved. -->
+    <TargetFramework>net8.0</TargetFramework>
+    <AssemblyName>RATracker.Overlays</AssemblyName>
+    <RootNamespace>RATracker.Overlays</RootNamespace>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Version>0.0.0</Version>
+    <WarningsAsErrors>$(WarningsAsErrors);CA1416</WarningsAsErrors>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\RATracker.Core\RATracker.Core.csproj" />
+  </ItemGroup>
+
+</Project>

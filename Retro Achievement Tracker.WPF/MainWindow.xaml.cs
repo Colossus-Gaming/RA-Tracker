@@ -1475,7 +1475,7 @@ public partial class MainWindow : Window
         {
             try
             {
-                var streamLabelsPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "stream-labels");
+                var streamLabelsPath = StreamLabelService.BasePath;
 
                 // Create the directory if it doesn't exist
                 if (!Directory.Exists(streamLabelsPath))
