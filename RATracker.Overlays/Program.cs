@@ -750,7 +750,9 @@ namespace RATracker.Overlays
                 return;
             }
 
-            using ServiceFactory factory = new ServiceFactory(username, apiKey);
+            // The "API request logging" setting, as the WPF app's Start read it: every request in logs/diag-*.log.
+            bool logging = SettingsService.Instance.Settings.EnableApiLogging;
+            using ServiceFactory factory = new ServiceFactory(username, apiKey, new FeatureFlagService(enableApiLogging: logging), logging);
             AchievementTrackingService tracking = factory.GetTrackingService();
             string? pollingStatus = null;
             tracking.PollingStatusChanged += (_, e) => _hub.Status = pollingStatus = e.Status;
