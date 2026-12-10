@@ -19,6 +19,8 @@ env:
 jobs:
   release:
     runs-on: windows-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
 
     steps:
       # fetch-depth: 0 is required — the release-from-main check below needs enough history to test
@@ -84,6 +86,18 @@ jobs:
           -c Release -r win-x64 --self-contained true
           -p:Version=${{ steps.version.outputs.version }}
           -o publish
+
+      # The cross-platform desktop app (preview) for Windows; the preview-app job below builds it for macOS
+      # and Linux. No .pdb files: SkiaSharp's alone are 100 MB.
+      - name: Publish the preview desktop app
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $version = '${{ steps.version.outputs.version }}'
+          dotnet publish RATracker.App/RATracker.App.csproj -c Release -r win-x64 --self-contained -p:Version=$version -o app
+          if ($LASTEXITCODE -ne 0) { throw "Publishing the desktop app failed" }
+          Get-ChildItem app -Recurse -Filter *.pdb | Remove-Item
+          Compress-Archive -Path app/* -DestinationPath "RATracker-preview-$version-win-x64.zip"
 
       - name: Verify published build has no developer tooling
         shell: pwsh
@@ -205,6 +219,7 @@ jobs:
           # What ships:
           #   wizard/RATracker-Setup-<version>.exe  - the one file a user downloads and clicks
           #   RELEASES, releases.win.json, *.nupkg  - the feed the in-app updater reads
+          #   RATracker-preview-<version>-win-x64.zip - the cross-platform app's preview (no updates)
           #
           # Excluded: Velopack's own bare Setup.exe (it is bundled inside the wizard, and publishing
           # both would leave a user choosing between two installers, one without a folder picker),
@@ -216,6 +231,7 @@ jobs:
               ForEach-Object { $_.FullName }
           )
           $assets += @(Get-ChildItem -Path wizard -Filter '*.exe' -File | ForEach-Object { $_.FullName })
+          $assets += @(Get-ChildItem -Filter 'RATracker-preview-*.zip' -File | ForEach-Object { $_.FullName })
 
           if ($assets.Count -eq 0) { throw "no release artifacts were produced" }
           if (-not ($assets | Where-Object { $_ -like '*RATracker-Setup-*.exe' })) {
@@ -232,3 +248,39 @@ jobs:
         with:
           name: velopack-release-${{ steps.version.outputs.version }}
           path: releases/*
+
+  # The preview desktop app for macOS and Linux, added to the release the job above made (so the tag
+  # passed its main check). Published on each OS, where the SDK signs the macOS executable ad hoc (Apple
+  # Silicon runs nothing unsigned), and tarred, which keeps the executable bit. A run cancelled for want
+  # of a macOS runner can be re-run on its own.
+  preview-app:
+    needs: release
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest
+            rids: osx-arm64 osx-x64
+          - os: ubuntu-latest
+            rids: linux-x64
+    runs-on: ${{ matrix.os }}
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up .NET 8
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Publish and add to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.release.outputs.version }}
+        run: |
+          for rid in ${{ matrix.rids }}; do
+            dotnet publish RATracker.App/RATracker.App.csproj -c Release -r $rid --self-contained -p:Version=$VERSION -o out/$rid
+            find out/$rid -name '*.pdb' -delete
+            tar -czf RATracker-preview-$VERSION-$rid.tar.gz -C out/$rid .
+          done
+          gh release upload v$VERSION RATracker-preview-$VERSION-*.tar.gz --clobber

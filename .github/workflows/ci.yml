@@ -184,6 +184,8 @@ jobs:
           for rid in ${{ matrix.rids }}; do
             dotnet publish RATracker.Overlays/RATracker.Overlays.csproj -c Release -r $rid --self-contained -o out/$rid
             tar -czf RATracker.Overlays-$rid.tar.gz -C out/$rid .
+            # The release's preview of the desktop app, published here so a release finds no surprise.
+            dotnet publish RATracker.App/RATracker.App.csproj -c Release -r $rid --self-contained -o app/$rid
           done
 
       # Started from another folder, as Finder would, so the pages must be found beside the
