@@ -111,7 +111,7 @@ public sealed class PasswordSignIn
         async void ShowLater()
         {
             await Task.Delay(ShowAfter);
-            if (!done.Task.IsCompleted)
+            if (!done.Task.IsCompleted && !shown) // not over what showed it already (a wrong password)
             {
                 Show(LocalizationService.Get("Status_SignInWindow"));
             }

@@ -54,11 +54,13 @@ public class PasswordSignInTests
     public async Task AWrongPassword_ShowsTheWindow_ForTheUserToSignInByHand()
     {
         _browser.AfterSubmit = "/login";
-        Task<string?> running = NewSignIn().RunAsync("Someone", "wrong");
+        Task<string?> running = NewSignIn(showAfter: TimeSpan.FromMilliseconds(100)).RunAsync("Someone", "wrong");
 
         await Ui.Until(() => _browser.Shown, "the window shown");
         Assert.That(_status.Last(), Is.EqualTo(Text("Status_SignInFailed")));
         Assert.That(_browser.Scripts, Has.Count.EqualTo(1), "the form sent once, not again");
+        await Task.Delay(300);
+        Assert.That(_status.Last(), Is.EqualTo(Text("Status_SignInFailed")), "not replaced when the wait for the key is up");
 
         _browser.Load("/"); // the user, signed in
 

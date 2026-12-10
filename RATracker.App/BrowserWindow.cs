@@ -43,9 +43,9 @@ public sealed class BrowserWindow : Window, IBrowserWindow
     public BrowserWindow(string title)
     {
         Title = title;
-        (Width, Height) = (560, 760);
+        (Width, Height) = (1000, 760);
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
-        Background = new SolidColorBrush(Color.Parse("#1E1E1E"));
+        Background = Brushes.White; // what a page without a background of its own is on, in any browser
         _web.EnvironmentRequested += (_, e) => KeepNothing(e);
         _web.NavigationCompleted += (_, e) =>
         {
