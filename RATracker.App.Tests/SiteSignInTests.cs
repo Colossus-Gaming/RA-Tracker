@@ -29,15 +29,17 @@ public class SiteSignInTests
 
     private static string Text(string key) => LocalizationService.Get(key);
 
-    private static async Task<string?> Finish(Task<string?> signIn)
+    private static readonly RaAccount Account = new(FakeBrowser.User, FakeBrowser.Key);
+
+    private static async Task<RaAccount?> Finish(Task<RaAccount?> signIn)
     {
         await Ui.Until(() => signIn.IsCompleted, "the sign-in over");
         return await signIn;
     }
 
-    private async Task<Task<string?>> Begin(SiteSignIn signIn)
+    private async Task<Task<RaAccount?>> Begin(SiteSignIn signIn)
     {
-        Task<string?> running = signIn.RunAsync();
+        Task<RaAccount?> running = signIn.RunAsync();
         await Ui.Until(() => _browser.Loaded.Count > 0, "the first page loaded");
         return running;
     }
@@ -46,7 +48,7 @@ public class SiteSignInTests
     public async Task ItShowsTheSignInPage_ThenReadsTheKey_OnceTheUserIsIn_AndClosesTheWindow()
     {
         SiteSignIn signIn = NewSignIn();
-        Task<string?> running = await Begin(signIn);
+        Task<RaAccount?> running = await Begin(signIn);
 
         Assert.That((_browser.Shown, _browser.Loaded), Is.EqualTo((true, new List<string> { "/login" })));
         Assert.That(_browser.Scripts, Is.Empty, "nothing typed for the user");
@@ -54,9 +56,9 @@ public class SiteSignInTests
 
         _browser.Load("/"); // the user signs in; the site goes to its front page
 
-        Assert.That(await Finish(running), Is.EqualTo(FakeBrowser.Key));
+        Assert.That(await Finish(running), Is.EqualTo(Account));
         Assert.That(_browser.Loaded, Is.EqualTo(new[] { "/login", "/", "/settings?tab=applications" }));
-        Assert.That(_browser.Scripts, Is.EqualTo(new[] { RaSignIn.ReadApiKey }));
+        Assert.That(_browser.Scripts, Is.EqualTo(new[] { RaSignIn.ReadApiKey, RaSignIn.ReadUsername }));
         Assert.That(_status, Is.EqualTo(new[] { Text("Status_SignInWindow"), Text("Status_ReadingKey") }));
         Assert.That((_browser.IsClosed, signIn.Cancelled), Is.EqualTo((true, false)));
     }
@@ -65,7 +67,7 @@ public class SiteSignInTests
     public async Task APageOpenedBeforeSigningIn_EndsBackOnTheForm_AndItWaitsThere()
     {
         _browser.SettingsNeedSignIn = true; // not signed in: the settings page sends the browser to /login
-        Task<string?> running = await Begin(NewSignIn());
+        Task<RaAccount?> running = await Begin(NewSignIn());
 
         _browser.Load("/register"); // the user looks around first
         await Ui.Until(() => _browser.Loaded.Count == 3, "back on the form");
@@ -76,7 +78,7 @@ public class SiteSignInTests
         _browser.SettingsNeedSignIn = false;
         _browser.Load("/"); // then signs in
 
-        Assert.That(await Finish(running), Is.EqualTo(FakeBrowser.Key));
+        Assert.That(await Finish(running), Is.EqualTo(Account));
         Assert.That(_browser.Loaded.TakeLast(2), Is.EqualTo(new[] { "/", "/settings?tab=applications" }));
     }
 
@@ -85,7 +87,7 @@ public class SiteSignInTests
     {
         _browser.KeyOnPage = "";
         SiteSignIn signIn = NewSignIn();
-        Task<string?> running = await Begin(signIn);
+        Task<RaAccount?> running = await Begin(signIn);
 
         _browser.Load("/");
 
@@ -94,11 +96,22 @@ public class SiteSignInTests
     }
 
     [AvaloniaTest]
+    public async Task NoUsernameOnThePage_StillGivesTheKey()
+    {
+        _browser.UsernameOnPage = "";
+        Task<RaAccount?> running = await Begin(NewSignIn());
+
+        _browser.Load("/");
+
+        Assert.That(await Finish(running), Is.EqualTo(new RaAccount("", FakeBrowser.Key)));
+    }
+
+    [AvaloniaTest]
     public async Task AScriptThatFails_GivesNoKey_InsteadOfWaiting()
     {
         _browser.ScriptFails = true;
         SiteSignIn signIn = NewSignIn();
-        Task<string?> running = await Begin(signIn);
+        Task<RaAccount?> running = await Begin(signIn);
 
         _browser.Load("/");
 
@@ -110,7 +123,7 @@ public class SiteSignInTests
     public async Task ClosingTheWindow_Cancels()
     {
         SiteSignIn signIn = NewSignIn();
-        Task<string?> running = await Begin(signIn);
+        Task<RaAccount?> running = await Begin(signIn);
 
         _browser.UserCloses();
 
@@ -122,7 +135,7 @@ public class SiteSignInTests
     public async Task PagesOfOtherSites_AreIgnored()
     {
         _browser.Responds = false;
-        Task<string?> running = NewSignIn().RunAsync();
+        Task<RaAccount?> running = NewSignIn().RunAsync();
 
         _browser.LoadAddress(new Uri("about:blank"));
         _browser.LoadAddress(new Uri("https://elsewhere.test/"));
@@ -132,17 +145,19 @@ public class SiteSignInTests
 
         _browser.Responds = true;
         _browser.Load("/");
-        Assert.That(await Finish(running), Is.EqualTo(FakeBrowser.Key));
+        Assert.That(await Finish(running), Is.EqualTo(Account));
     }
 }
 
 /// <summary>
 /// A browser window on a pretend website, the way the real one reports it: pages load after the call that asks for
-/// them, on the UI thread. /settings has <see cref="KeyOnPage"/>, or sends the browser to /login.
+/// them, on the UI thread. /settings has <see cref="KeyOnPage"/> and <see cref="UsernameOnPage"/>, or sends the browser to
+/// /login.
 /// </summary>
 internal sealed class FakeBrowser(string site) : IBrowserWindow
 {
     public const string Key = "the-api-key";
+    public const string User = "SiteUser";
 
     public event Action<Uri>? PageLoaded;
     public event EventHandler? Closed;
@@ -162,6 +177,8 @@ internal sealed class FakeBrowser(string site) : IBrowserWindow
 
     public string KeyOnPage { get; set; } = Key;
 
+    public string UsernameOnPage { get; set; } = User;
+
     /// <summary>Running a script throws, as WebView2 does when the page goes away meanwhile.</summary>
     public bool ScriptFails { get; set; }
 
@@ -178,7 +195,7 @@ internal sealed class FakeBrowser(string site) : IBrowserWindow
         Scripts.Add(script);
         return ScriptFails
             ? Task.FromException<string?>(new InvalidOperationException("the page went away"))
-            : Task.FromResult<string?>(script == RaSignIn.ReadApiKey ? KeyOnPage : null);
+            : Task.FromResult<string?>(script == RaSignIn.ReadApiKey ? KeyOnPage : script == RaSignIn.ReadUsername ? UsernameOnPage : null);
     }
 
     /// <summary>A page of the site loads (also the user's doing, in the shown window).</summary>

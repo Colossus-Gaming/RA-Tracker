@@ -85,6 +85,7 @@ public sealed class RaSignInScriptTests
 
         Assert.That(new Uri(_page.Url).AbsolutePath, Is.EqualTo("/settings"));
         Assert.That(await Run(RaSignIn.ReadApiKey), Is.EqualTo(FakeRa.ApiKey));
+        Assert.That(await Run(RaSignIn.ReadUsername), Is.EqualTo(FakeRa.UserName));
     }
 
     [Test]
@@ -94,6 +95,7 @@ public sealed class RaSignInScriptTests
 
         Assert.That(new Uri(_page.Url).AbsolutePath, Is.EqualTo("/login"));
         Assert.That(await Run(RaSignIn.ReadApiKey), Is.Empty);
+        Assert.That(await Run(RaSignIn.ReadUsername), Is.Empty);
     }
 
     // Inertia 3 (the site now) puts the page JSON in a script element, escaped as its buildSSRBody does; older versions
@@ -119,6 +121,19 @@ public sealed class RaSignInScriptTests
         await _page.SetContentAsync(html);
 
         Assert.That(await Run(RaSignIn.ReadApiKey), Is.Empty);
+    }
+
+    // The username, not the display name: what the API takes.
+    [TestCase("""<script data-page="app" type="application/json">{"props":{"auth":{"user":{"displayName":"Shown","username":"someone"}}}}</script><div id="app"></div>""", "someone")]
+    [TestCase("""<div id="app" data-page='{"props":{"auth":{"user":{"displayName":"Shown","username":"someone"}}}}'></div>""", "someone")]
+    [TestCase("""<script data-page="app" type="application/json">{"props":{"auth":null}}</script><div id="app"></div>""", "")]
+    [TestCase("""<script data-page="app" type="application/json">{"props":{"auth":{"user":{"displayName":"Shown"}}}}</script><div id="app"></div>""", "")]
+    [TestCase("""<p>Settings</p>""", "")]
+    public async Task TheUsername_IsReadFromTheSharedProps(string html, string username)
+    {
+        await _page.SetContentAsync(html);
+
+        Assert.That(await Run(RaSignIn.ReadUsername), Is.EqualTo(username));
     }
 
     [Test]

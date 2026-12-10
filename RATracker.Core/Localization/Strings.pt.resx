@@ -95,9 +95,9 @@
   <data name="Dash_OpenInBrowser" xml:space="preserve"><value>Abrir no navegador</value></data>
   <data name="Header_FindKey" xml:space="preserve"><value>Encontrar a chave</value></data>
   <data name="Header_SignIn" xml:space="preserve"><value>Iniciar sessão</value></data>
-  <data name="Header_SignInHelp" xml:space="preserve"><value>Abre o RetroAchievements numa janela: inicia sessão aí e a aplicação lê a tua chave da API Web nas tuas definições. A tua palavra-passe nunca chega à aplicação.</value></data>
+  <data name="Header_SignInHelp" xml:space="preserve"><value>Abre o RetroAchievements numa janela: inicia sessão aí e a aplicação lê o teu nome de utilizador e a tua chave da API Web e guarda-os, a chave encriptada. A tua palavra-passe nunca chega à aplicação.</value></data>
   <data name="Status_ReadingKey" xml:space="preserve"><value>Sessão iniciada. A ler a tua chave da API Web...</value></data>
   <data name="Status_SignInWindow" xml:space="preserve"><value>Inicia sessão no RetroAchievements na janela que se abriu.</value></data>
   <data name="Status_SignInCancelled" xml:space="preserve"><value>Início de sessão cancelado.</value></data>
-  <data name="Status_KeyFilled" xml:space="preserve"><value>Sessão iniciada. A tua chave da API Web foi preenchida: prime Iniciar.</value></data>
+  <data name="Status_KeyFilled" xml:space="preserve"><value>Sessão iniciada. O nome de utilizador e a chave da API Web foram guardados: prime Iniciar.</value></data>
 </root>

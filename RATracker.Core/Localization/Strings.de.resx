@@ -95,9 +95,9 @@
   <data name="Dash_OpenInBrowser" xml:space="preserve"><value>Im Browser öffnen</value></data>
   <data name="Header_FindKey" xml:space="preserve"><value>Schlüssel finden</value></data>
   <data name="Header_SignIn" xml:space="preserve"><value>Anmelden</value></data>
-  <data name="Header_SignInHelp" xml:space="preserve"><value>Öffnet RetroAchievements in einem Fenster: Melde dich dort an, dann liest die App deinen Web-API-Schlüssel aus deinen Einstellungen. Dein Passwort erreicht die App nie.</value></data>
+  <data name="Header_SignInHelp" xml:space="preserve"><value>Öffnet RetroAchievements in einem Fenster: Melde dich dort an, dann liest die App deinen Benutzernamen und Web-API-Schlüssel und speichert sie, den Schlüssel verschlüsselt. Dein Passwort erreicht die App nie.</value></data>
   <data name="Status_ReadingKey" xml:space="preserve"><value>Angemeldet. Dein Web-API-Schlüssel wird gelesen...</value></data>
   <data name="Status_SignInWindow" xml:space="preserve"><value>Melde dich im geöffneten Fenster bei RetroAchievements an.</value></data>
   <data name="Status_SignInCancelled" xml:space="preserve"><value>Anmeldung abgebrochen.</value></data>
-  <data name="Status_KeyFilled" xml:space="preserve"><value>Angemeldet. Dein Web-API-Schlüssel ist eingetragen: Drücke Starten.</value></data>
+  <data name="Status_KeyFilled" xml:space="preserve"><value>Angemeldet. Benutzername und Web-API-Schlüssel sind gespeichert: Drücke Starten.</value></data>
 </root>

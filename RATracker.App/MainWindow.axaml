@@ -78,7 +78,7 @@
                         <Button Name="StopButton" Content="{app:Loc Header_Stop, Format='■ {0}'}" MinWidth="90" VerticalAlignment="Bottom"
                                 Command="{Binding StopCommand}" IsVisible="{Binding IsPolling}"/>
                         <HyperlinkButton Name="FindKeyLink" Content="{app:Loc Header_FindKey}" NavigateUri="{Binding KeyPage}" VerticalAlignment="Bottom"
-                                         IsVisible="{Binding CanEditApiKey}"/>
+                                         IsVisible="{Binding ShowFindKeyLink}"/>
                     </StackPanel>
                     <TextBlock Name="CredentialsNote" Text="{Binding CredentialsNote}" Classes="muted"
                                IsVisible="{Binding CredentialsNote, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>

@@ -416,12 +416,11 @@ public class DashboardViewModelTests
     // ---- Sign-in (SiteSignInTests has its steps) ------------------------------------------------------------------
 
     [AvaloniaTest]
-    public async Task SignIn_FillsTheKeyBox_AndSaysToStart_SavingNothingTillThen()
+    public async Task SignIn_FillsTheUsernameAndKey_AndSavesThem_TheKeyEncrypted()
     {
         FakeBrowser browser = new(RaServer.Site);
         _dashboard.NewBrowserWindow = _ => browser;
-        _dashboard.Username = "Someone";
-        string savedKey = SettingsService.Instance.GetApiKey();
+        _dashboard.Username = "Typed"; // the account signed in to wins
         Assert.That(_dashboard.StartCommand.CanExecute(null), Is.False, "no key");
 
         _dashboard.SignInCommand.Execute(null);
@@ -430,13 +429,48 @@ public class DashboardViewModelTests
         browser.Load("/"); // the user signs in
         await Ui.Until(() => _dashboard.ApiKey == FakeBrowser.Key, "the key filled in");
 
+        Assert.That(_dashboard.Username, Is.EqualTo(FakeBrowser.User));
+        Assert.That((Settings.Username, SettingsService.Instance.GetApiKey()), Is.EqualTo((FakeBrowser.User, FakeBrowser.Key)), "saved at once");
+        Assert.That(Settings.EncryptedApiKey, Is.Not.Empty.And.Not.Contains(FakeBrowser.Key));
         Assert.That((_dashboard.Status, _dashboard.StatusFailed), Is.EqualTo((LocalizationService.Get("Status_KeyFilled"), false)));
         Assert.That((browser.IsClosed, _dashboard.IsPolling), Is.EqualTo((true, false)));
-        Assert.That(SettingsService.Instance.GetApiKey(), Is.EqualTo(savedKey), "saved by Start, not before");
+        Assert.That(_dashboard.StartCommand.CanExecute(null), Is.True);
 
         _dashboard.StartCommand.Execute(null);
-        Assert.That((Settings.Username, SettingsService.Instance.GetApiKey()), Is.EqualTo(("Someone", FakeBrowser.Key)));
         Assert.That(_dashboard.SignInCommand.CanExecute(null), Is.False, "not while tracking");
+    }
+
+    [AvaloniaTest]
+    public async Task APageWithoutTheUsername_KeepsTheTypedOne()
+    {
+        FakeBrowser browser = new(RaServer.Site) { UsernameOnPage = "" };
+        _dashboard.NewBrowserWindow = _ => browser;
+        _dashboard.Username = "Typed";
+
+        _dashboard.SignInCommand.Execute(null);
+        await Ui.Until(() => browser.Shown, "the sign-in window shown");
+        browser.Load("/");
+        await Ui.Until(() => _dashboard.ApiKey == FakeBrowser.Key, "the key filled in");
+
+        Assert.That((_dashboard.Username, Settings.Username), Is.EqualTo(("Typed", "Typed")));
+    }
+
+    [AvaloniaTest]
+    public async Task SignIn_LeavesAUsernameFromTheEnvironment()
+    {
+        Environment.SetEnvironmentVariable("RA_USERNAME", "FromEnvironment");
+        Settings.Username = "Saved";
+        MainViewModel dashboard = NewDashboard();
+        FakeBrowser browser = new(RaServer.Site);
+        dashboard.NewBrowserWindow = _ => browser;
+
+        dashboard.SignInCommand.Execute(null);
+        await Ui.Until(() => browser.Shown, "the sign-in window shown");
+        browser.Load("/");
+        await Ui.Until(() => dashboard.ApiKey == FakeBrowser.Key, "the key filled in");
+
+        Assert.That((dashboard.Username, Settings.Username), Is.EqualTo(("FromEnvironment", "Saved")));
+        Assert.That(SettingsService.Instance.GetApiKey(), Is.EqualTo(FakeBrowser.Key));
     }
 
     [AvaloniaTest]

@@ -141,7 +141,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
 
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(StartCommand), nameof(StopCommand), nameof(SignInCommand))]
-    [NotifyPropertyChangedFor(nameof(CanEditUsername), nameof(CanEditApiKey))]
+    [NotifyPropertyChangedFor(nameof(CanEditUsername), nameof(CanEditApiKey), nameof(ShowFindKeyLink))]
     private bool _isPolling;
 
     // Environment credentials win and are never saved, so their boxes can't be edited.
@@ -167,7 +167,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
     /// WebKitGTK). Without one the app offers no sign-in and no guide window. The tests set a fake.
     /// </summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasWebView))]
+    [NotifyPropertyChangedFor(nameof(HasWebView), nameof(ShowFindKeyLink))]
     [NotifyCanExecuteChangedFor(nameof(SignInCommand), nameof(ViewGuideCommand))]
     private Func<string, IBrowserWindow>? _newBrowserWindow = BrowserWindow.IsAvailable ? title => new BrowserWindow(title) : null;
 
@@ -175,6 +175,9 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
 
     /// <summary>The website's settings page, on its Applications tab, where the Web API key is shown.</summary>
     public Uri KeyPage { get; } = new(RaServer.Site + "/settings?tab=applications");
+
+    /// <summary>The link to <see cref="KeyPage"/> in the user's browser: only without a web view, which signs in instead.</summary>
+    public bool ShowFindKeyLink => CanEditApiKey && !HasWebView;
 
     /// <summary>The sign-in found no key: the window moves the focus to the key box.</summary>
     public event Action? KeyNeeded;
@@ -196,7 +199,15 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
     private void Start()
     {
         _signInStatus = null;
-        // Saved where the tracker reads them. It takes environment credentials first, which are never saved.
+        SaveCredentials();
+        _tracker.Start();
+        IsPolling = true;
+    }
+
+    // Saved where the tracker reads them, the key encrypted (DPAPI, or the OS keychain's key). The tracker takes
+    // environment credentials first, which are never saved.
+    private void SaveCredentials()
+    {
         if (EnvironmentCredentials.GetUsername() == null)
         {
             _settings.Settings.Username = Username.Trim();
@@ -206,24 +217,27 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
             _settings.SetApiKey(ApiKey.Trim());
         }
         _settings.SaveSettings();
-        _tracker.Start();
-        IsPolling = true;
     }
 
     private bool CanSignIn => HasWebView && CanEditApiKey;
 
     /// <summary>
-    /// Fills the key box from the website: the user signs in there in a window of its own (<see cref="SiteSignIn"/>),
-    /// so the app never sees the password.
+    /// Fills the username and key boxes from the website and saves them: the user signs in there in a window of its own
+    /// (<see cref="SiteSignIn"/>), so the app never sees the password.
     /// </summary>
     [RelayCommand(CanExecute = nameof(CanSignIn))]
     private async Task SignIn()
     {
         SiteSignIn signIn = new(NewBrowserWindow!("RetroAchievements sign-in"), RaServer.Site, text => ShowSignInStatus(text, false));
-        string? key = await signIn.RunAsync();
-        if (key != null)
+        RaAccount? account = await signIn.RunAsync();
+        if (account != null)
         {
-            ApiKey = key;
+            if (account.Username.Length > 0 && !UsernameFromEnvironment)
+            {
+                Username = account.Username; // the account the key belongs to, whatever was typed
+            }
+            ApiKey = account.ApiKey;
+            SaveCredentials();
             ShowSignInStatus(LocalizationService.Get("Status_KeyFilled"), false);
             return;
         }

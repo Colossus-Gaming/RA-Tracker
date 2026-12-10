@@ -95,9 +95,9 @@
   <data name="Dash_OpenInBrowser" xml:space="preserve"><value>Ouvrir dans le navigateur</value></data>
   <data name="Header_FindKey" xml:space="preserve"><value>Trouver votre clé</value></data>
   <data name="Header_SignIn" xml:space="preserve"><value>Se connecter</value></data>
-  <data name="Header_SignInHelp" xml:space="preserve"><value>Ouvre RetroAchievements dans une fenêtre : connectez-vous-y et l&apos;application lit votre clé API Web dans vos paramètres. Votre mot de passe ne parvient jamais à l&apos;application.</value></data>
+  <data name="Header_SignInHelp" xml:space="preserve"><value>Ouvre RetroAchievements dans une fenêtre : connectez-vous-y et l&apos;application lit votre nom d&apos;utilisateur et votre clé API Web et les enregistre, la clé chiffrée. Votre mot de passe ne parvient jamais à l&apos;application.</value></data>
   <data name="Status_ReadingKey" xml:space="preserve"><value>Connecté. Lecture de votre clé API Web...</value></data>
   <data name="Status_SignInWindow" xml:space="preserve"><value>Connectez-vous à RetroAchievements dans la fenêtre qui s&apos;est ouverte.</value></data>
   <data name="Status_SignInCancelled" xml:space="preserve"><value>Connexion annulée.</value></data>
-  <data name="Status_KeyFilled" xml:space="preserve"><value>Connecté. Votre clé API Web est renseignée : appuyez sur Démarrer.</value></data>
+  <data name="Status_KeyFilled" xml:space="preserve"><value>Connecté. Votre nom d&apos;utilisateur et votre clé API Web sont enregistrés : appuyez sur Démarrer.</value></data>
 </root>

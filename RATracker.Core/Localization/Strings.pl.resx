@@ -95,9 +95,9 @@
   <data name="Dash_OpenInBrowser" xml:space="preserve"><value>Otwórz w przeglądarce</value></data>
   <data name="Header_FindKey" xml:space="preserve"><value>Znajdź klucz</value></data>
   <data name="Header_SignIn" xml:space="preserve"><value>Zaloguj się</value></data>
-  <data name="Header_SignInHelp" xml:space="preserve"><value>Otwiera RetroAchievements w oknie: zaloguj się tam, a aplikacja odczyta klucz API Web z ustawień. Twoje hasło nigdy nie trafia do aplikacji.</value></data>
+  <data name="Header_SignInHelp" xml:space="preserve"><value>Otwiera RetroAchievements w oknie: zaloguj się tam, a aplikacja odczyta nazwę użytkownika i klucz API Web i zapisze je, klucz zaszyfrowany. Twoje hasło nigdy nie trafia do aplikacji.</value></data>
   <data name="Status_ReadingKey" xml:space="preserve"><value>Zalogowano. Odczytywanie klucza API Web...</value></data>
   <data name="Status_SignInWindow" xml:space="preserve"><value>Zaloguj się do RetroAchievements w otwartym oknie.</value></data>
   <data name="Status_SignInCancelled" xml:space="preserve"><value>Logowanie anulowane.</value></data>
-  <data name="Status_KeyFilled" xml:space="preserve"><value>Zalogowano. Klucz API Web został wpisany: naciśnij Start.</value></data>
+  <data name="Status_KeyFilled" xml:space="preserve"><value>Zalogowano. Nazwa użytkownika i klucz API Web zostały zapisane: naciśnij Start.</value></data>
 </root>

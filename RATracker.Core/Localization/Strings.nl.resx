@@ -95,9 +95,9 @@
   <data name="Dash_OpenInBrowser" xml:space="preserve"><value>Openen in browser</value></data>
   <data name="Header_FindKey" xml:space="preserve"><value>Je sleutel vinden</value></data>
   <data name="Header_SignIn" xml:space="preserve"><value>Aanmelden</value></data>
-  <data name="Header_SignInHelp" xml:space="preserve"><value>Opent RetroAchievements in een venster: meld je daar aan en de app leest je web-API-sleutel uit je instellingen. Je wachtwoord bereikt de app nooit.</value></data>
+  <data name="Header_SignInHelp" xml:space="preserve"><value>Opent RetroAchievements in een venster: meld je daar aan en de app leest je gebruikersnaam en web-API-sleutel en slaat ze op, de sleutel versleuteld. Je wachtwoord bereikt de app nooit.</value></data>
   <data name="Status_ReadingKey" xml:space="preserve"><value>Aangemeld. Je web-API-sleutel wordt gelezen...</value></data>
   <data name="Status_SignInWindow" xml:space="preserve"><value>Meld je aan bij RetroAchievements in het venster dat is geopend.</value></data>
   <data name="Status_SignInCancelled" xml:space="preserve"><value>Aanmelden geannuleerd.</value></data>
-  <data name="Status_KeyFilled" xml:space="preserve"><value>Aangemeld. Je web-API-sleutel is ingevuld: druk op Starten.</value></data>
+  <data name="Status_KeyFilled" xml:space="preserve"><value>Aangemeld. Je gebruikersnaam en web-API-sleutel zijn opgeslagen: druk op Starten.</value></data>
 </root>

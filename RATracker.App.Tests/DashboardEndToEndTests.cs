@@ -349,21 +349,23 @@ public class DashboardEndToEndTests
     // ---- Sign-in, General Settings -------------------------------------------------------------------------------
 
     [AvaloniaTest]
-    public async Task SigningInOnTheSite_FillsTheKeyBox_ThenStartTracks()
+    public async Task SigningInOnTheSite_FillsAndSavesTheUsernameAndKey_ThenStartTracks()
     {
         _ra.AddGame(1, "Core Game", 2);
         MainWindow window = await OpenAsync();
-        FakeBrowser browser = new(_ra.Url) { KeyOnPage = FakeRa.ApiKey };
+        FakeBrowser browser = new(_ra.Url) { KeyOnPage = FakeRa.ApiKey, UsernameOnPage = FakeRa.UserName };
         _dashboard!.NewBrowserWindow = _ => browser;
         Ui.Flush();
-        window.Type("UsernameBox", FakeRa.UserName);
+        Assert.That(window.Find<HyperlinkButton>("FindKeyLink").IsEffectivelyVisible, Is.False, "the sign-in, not the browser");
         window.Save("8-sign-in");
 
         window.Click("SignInButton");
         await Ui.Until(() => browser.Shown, "the sign-in window shown");
         browser.Load("/"); // the user signs in there
         await Ui.Until(() => window.Find<TextBox>("ApiKeyBox").Text == FakeRa.ApiKey, "the key filled in");
+        Assert.That(window.Find<TextBox>("UsernameBox").Text, Is.EqualTo(FakeRa.UserName));
         Assert.That(window.Find<TextBlock>("StatusText").Text, Is.EqualTo(LocalizationService.Get("Status_KeyFilled")));
+        Assert.That((Settings.Username, SettingsService.Instance.GetApiKey()), Is.EqualTo((FakeRa.UserName, FakeRa.ApiKey)));
 
         window.Click("StartButton");
 

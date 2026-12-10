@@ -438,7 +438,12 @@ public sealed class FakeRa : IDisposable
                 string props = JsonSerializer.Serialize(new
                 {
                     component = "settings",
-                    props = new { userSettings = new { user = UserName, apiKey = KeyOnSettingsPage ? ApiKey : null } },
+                    // auth.user is shared on every page (the site's HandleInertiaRequests); userSettings is the page's own.
+                    props = new
+                    {
+                        auth = new { user = new { displayName = UserName, username = UserName } },
+                        userSettings = new { displayName = UserName, apiKey = KeyOnSettingsPage ? ApiKey : null },
+                    },
                     url = "/settings",
                 });
                 string json = props.Replace("/", @"\/").Replace("<", @"\u003c");

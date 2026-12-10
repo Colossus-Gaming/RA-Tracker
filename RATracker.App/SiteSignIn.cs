@@ -7,8 +7,8 @@ namespace RATracker.App;
 /// The sign-in for a user without their Web API key at hand: a browser window on the RetroAchievements website's
 /// sign-in page, where the user signs in themselves (a password manager and any check the site asks for work as on the
 /// site). Once a page other than /login loads, it opens the settings page on its Applications tab (where the user sees
-/// the key, should the window stay up), reads the key there and closes the window.
-/// Only the key is kept: the window is private, and the password never reaches the app. Closing the window cancels.
+/// the key, should the window stay up), reads the account's username and Web API key there and closes the window.
+/// Only those are kept: the window is private, and the password never reaches the app. Closing the window cancels.
 /// </summary>
 /// <remarks>
 /// Signed in means that a page other than /login loaded. If that was a page the user opened before signing in, the
@@ -33,10 +33,13 @@ public sealed class SiteSignIn
     /// <summary>Whether the user closed the window.</summary>
     public bool Cancelled { get; private set; }
 
-    /// <summary>The Web API key; null when the user closed the window or the settings page had no key.</summary>
-    public async Task<string?> RunAsync()
+    /// <summary>
+    /// The account; null when the user closed the window or the settings page had no key. Its username is "" if the page
+    /// had none.
+    /// </summary>
+    public async Task<RaAccount?> RunAsync()
     {
-        TaskCompletionSource<string?> done = new();
+        TaskCompletionSource<RaAccount?> done = new();
         bool signedIn = false;
 
         async void OnLoaded(Uri page)
@@ -65,7 +68,13 @@ public sealed class SiteSignIn
                 else if (path == "/settings")
                 {
                     string? key = await _browser.RunAsync(RaSignIn.ReadApiKey);
-                    done.TrySetResult(string.IsNullOrWhiteSpace(key) ? null : key.Trim());
+                    if (string.IsNullOrWhiteSpace(key))
+                    {
+                        done.TrySetResult(null);
+                        return;
+                    }
+                    string? username = await _browser.RunAsync(RaSignIn.ReadUsername);
+                    done.TrySetResult(new RaAccount(username?.Trim() ?? "", key.Trim()));
                 }
             }
             catch (Exception)
@@ -100,3 +109,6 @@ public sealed class SiteSignIn
         }
     }
 }
+
+/// <summary>A RetroAchievements account as the sign-in read it: the username the API takes, and the Web API key.</summary>
+public sealed record RaAccount(string Username, string ApiKey);
