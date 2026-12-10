@@ -21,7 +21,7 @@
     <PackageReference Include="Avalonia.Desktop" Version="12.2.1" />
     <PackageReference Include="Avalonia.Themes.Fluent" Version="12.2.1" />
     <PackageReference Include="Avalonia.Fonts.Inter" Version="12.2.1" />
-    <!-- The system's web view (WebView2, WKWebView, WebKitGTK or WPE) for the password sign-in and the guide. 12.1.2 is
+    <!-- The system's web view (WebView2, WKWebView, WebKitGTK or WPE) for the sign-in and the guide. 12.1.2 is
          the newest; it needs Avalonia 12.0 or later. -->
     <PackageReference Include="Avalonia.Controls.WebView" Version="12.1.2" />
     <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />

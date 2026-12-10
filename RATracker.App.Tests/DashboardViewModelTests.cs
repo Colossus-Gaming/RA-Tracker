@@ -407,29 +407,36 @@ public class DashboardViewModelTests
         MainViewModel dashboard = NewDashboard();
 
         Assert.That((dashboard.Username, dashboard.ApiKey), Is.EqualTo(("FromEnvironment", "env-key")));
+        dashboard.NewBrowserWindow = _ => new FakeBrowser(RaServer.Site);
+        Assert.That(dashboard.SignInCommand.CanExecute(null), Is.False, "the key can't be replaced");
         dashboard.StartCommand.Execute(null);
         Assert.That((Settings.Username, Settings.EncryptedApiKey), Is.EqualTo(("Saved", "")));
     }
 
-    // ---- Password sign-in (PasswordSignInTests has its steps) ------------------------------------------------------
+    // ---- Sign-in (SiteSignInTests has its steps) ------------------------------------------------------------------
 
     [AvaloniaTest]
-    public async Task Start_WithAPasswordInsteadOfAKey_SignsIn_FillsTheKey_AndStarts_ForgettingThePassword()
+    public async Task SignIn_FillsTheKeyBox_AndSaysToStart_SavingNothingTillThen()
     {
         FakeBrowser browser = new(RaServer.Site);
         _dashboard.NewBrowserWindow = _ => browser;
         _dashboard.Username = "Someone";
-        Assert.That(_dashboard.StartCommand.CanExecute(null), Is.False, "no key or password");
-        _dashboard.Password = "pw";
-        Assert.That(_dashboard.StartCommand.CanExecute(null), Is.True);
+        string savedKey = SettingsService.Instance.GetApiKey();
+        Assert.That(_dashboard.StartCommand.CanExecute(null), Is.False, "no key");
+
+        _dashboard.SignInCommand.Execute(null);
+        await Ui.Until(() => browser.Shown, "the sign-in window shown");
+        Assert.That(_dashboard.SignInCommand.CanExecute(null), Is.False, "one sign-in at a time");
+        browser.Load("/"); // the user signs in
+        await Ui.Until(() => _dashboard.ApiKey == FakeBrowser.Key, "the key filled in");
+
+        Assert.That((_dashboard.Status, _dashboard.StatusFailed), Is.EqualTo((LocalizationService.Get("Status_KeyFilled"), false)));
+        Assert.That((browser.IsClosed, _dashboard.IsPolling), Is.EqualTo((true, false)));
+        Assert.That(SettingsService.Instance.GetApiKey(), Is.EqualTo(savedKey), "saved by Start, not before");
 
         _dashboard.StartCommand.Execute(null);
-        await Ui.Until(() => _dashboard.IsPolling, "tracking");
-
-        Assert.That((_dashboard.ApiKey, _dashboard.Password), Is.EqualTo((FakeBrowser.Key, "")));
         Assert.That((Settings.Username, SettingsService.Instance.GetApiKey()), Is.EqualTo(("Someone", FakeBrowser.Key)));
-        Assert.That(browser.Scripts[0], Is.EqualTo(RaSignIn.FillLogin("Someone", "pw")));
-        Assert.That(browser.IsClosed, Is.True);
+        Assert.That(_dashboard.SignInCommand.CanExecute(null), Is.False, "not while tracking");
     }
 
     [AvaloniaTest]
@@ -437,16 +444,18 @@ public class DashboardViewModelTests
     {
         FakeBrowser browser = new(RaServer.Site) { KeyOnPage = "" };
         _dashboard.NewBrowserWindow = _ => browser;
-        (_dashboard.Username, _dashboard.Password) = ("Someone", "pw");
+        _dashboard.Username = "Someone";
         bool asked = false;
         _dashboard.KeyNeeded += () => asked = true;
 
-        _dashboard.StartCommand.Execute(null);
+        _dashboard.SignInCommand.Execute(null);
+        await Ui.Until(() => browser.Shown, "the sign-in window shown");
+        browser.Load("/");
         await Ui.Until(() => asked, "the key asked for");
 
         Assert.That((_dashboard.Status, _dashboard.StatusFailed), Is.EqualTo((LocalizationService.Get("Status_ApiKeyScrapeFailed"), true)));
-        Assert.That(_dashboard.IsPolling, Is.False);
-        Assert.That(_dashboard.StartCommand.CanExecute(null), Is.True, "the password is kept, to try again");
+        Assert.That((_dashboard.ApiKey, _dashboard.IsPolling), Is.EqualTo(("", false)));
+        Assert.That(_dashboard.SignInCommand.CanExecute(null), Is.True, "to try again");
 
         // The hub's own status shows again from the next Start.
         _dashboard.ApiKey = "a-key";
@@ -459,26 +468,24 @@ public class DashboardViewModelTests
     [AvaloniaTest]
     public async Task ClosingTheSignInWindow_Cancels_WithoutRed()
     {
-        FakeBrowser browser = new(RaServer.Site) { FillResult = "fields-not-found" };
+        FakeBrowser browser = new(RaServer.Site);
         _dashboard.NewBrowserWindow = _ => browser;
-        (_dashboard.Username, _dashboard.Password) = ("Someone", "pw");
 
-        _dashboard.StartCommand.Execute(null);
+        _dashboard.SignInCommand.Execute(null);
         await Ui.Until(() => browser.Shown, "the window shown");
         browser.UserCloses();
         await Ui.Until(() => _dashboard.Status == LocalizationService.Get("Status_SignInCancelled"), "cancelled");
 
-        Assert.That((_dashboard.StatusFailed, _dashboard.IsPolling), Is.EqualTo((false, false)));
+        Assert.That((_dashboard.StatusFailed, _dashboard.ApiKey), Is.EqualTo((false, "")));
     }
 
     [AvaloniaTest]
-    public void WithoutAWebView_APasswordCannotStart_AndThereIsNoGuideWindow()
+    public void WithoutAWebView_ThereIsNoSignInOrGuideWindow_ButTheLinkToTheKey()
     {
         _dashboard.NewBrowserWindow = null;
-        (_dashboard.Username, _dashboard.Password) = ("Someone", "pw");
 
         Assert.That(_dashboard.HasWebView, Is.False);
-        Assert.That(_dashboard.StartCommand.CanExecute(null), Is.False);
+        Assert.That(_dashboard.SignInCommand.CanExecute(null), Is.False);
         Assert.That(_dashboard.ViewGuideCommand.CanExecute(null), Is.False);
         Assert.That(_dashboard.KeyPage, Is.EqualTo(new Uri(RaServer.Site + "/settings")), "the link to the key");
     }

@@ -161,13 +161,12 @@ opens the alerts page in your browser with a sample alert pinned and your video 
 the video into place, scroll on the video to scale it, and the readout gives the OBS source size the layout
 needs. Every move is saved and reaches OBS at once.
 
-No key at hand? Enter your **password** instead and press Start: the app signs in on the RetroAchievements
-website in a hidden window, reads your Web API key from your settings page and fills the key box. Only the key
-is kept: the password is never saved, and the window keeps no cookies. The window shows itself when the
-sign-in needs you (a wrong password, or no key after 15 seconds), so you can sign in by hand; closing it
-cancels. This needs the system's web view (WebView2 on Windows, WKWebView on macOS, WebKitGTK or WPE WebKit on
-Linux). Without one, as on a Linux without WebKitGTK, there is no password box: paste the key, which **Find
-your key** opens on the site. **View Guide** shows the game's page on the site in a window of its own (also
+No key at hand? Press **Sign in**: the RetroAchievements sign-in page opens in a window, you sign in there
+(your password manager works as on the site), and the app reads your Web API key from your settings page, fills
+the key box and closes the window; then press Start. The app never sees your password, and the window keeps no
+cookies. Closing it cancels. This needs the system's web view (WebView2 on Windows, WKWebView on macOS,
+WebKitGTK or WPE WebKit on Linux). Without one, as on a Linux without WebKitGTK, there is no Sign in button:
+paste the key, which **Find your key** opens on the site. **View Guide** shows the game's page on the site in a window of its own (also
 with a web view only); **Open in browser** opens it in your browser.
 
 The **General Settings** tab has the language (the dashboard switches at once; English, Deutsch, Português,

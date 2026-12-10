@@ -140,7 +140,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
     private string _apiKey = "";
 
     [ObservableProperty]
-    [NotifyCanExecuteChangedFor(nameof(StartCommand), nameof(StopCommand))]
+    [NotifyCanExecuteChangedFor(nameof(StartCommand), nameof(StopCommand), nameof(SignInCommand))]
     [NotifyPropertyChangedFor(nameof(CanEditUsername), nameof(CanEditApiKey))]
     private bool _isPolling;
 
@@ -163,20 +163,12 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
     };
 
     /// <summary>
-    /// The account's password, for a user without their key at hand: Start signs in on the website with it and reads
-    /// the key there (<see cref="PasswordSignIn"/>). Never saved, and forgotten once the key is in.
-    /// </summary>
-    [ObservableProperty]
-    [NotifyCanExecuteChangedFor(nameof(StartCommand))]
-    private string _password = "";
-
-    /// <summary>
     /// Opens a browser window with this title: the system's web view, or null when there is none (a Linux without
-    /// WebKitGTK). Without one the app offers no password sign-in and no guide window. The tests set a fake.
+    /// WebKitGTK). Without one the app offers no sign-in and no guide window. The tests set a fake.
     /// </summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasWebView))]
-    [NotifyCanExecuteChangedFor(nameof(StartCommand), nameof(ViewGuideCommand))]
+    [NotifyCanExecuteChangedFor(nameof(SignInCommand), nameof(ViewGuideCommand))]
     private Func<string, IBrowserWindow>? _newBrowserWindow = BrowserWindow.IsAvailable ? title => new BrowserWindow(title) : null;
 
     public bool HasWebView => NewBrowserWindow != null;
@@ -187,7 +179,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
     /// <summary>The sign-in found no key: the window moves the focus to the key box.</summary>
     public event Action? KeyNeeded;
 
-    // What the password sign-in says, shown instead of the hub's status until the next Start.
+    // What the sign-in says, shown instead of the hub's status until the next Start.
     private (string Text, bool Failed)? _signInStatus;
 
     /// <summary>The tracker's status; red (<see cref="StatusFailed"/>) when the last poll failed.</summary>
@@ -197,32 +189,13 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
     [ObservableProperty]
     private bool _statusFailed;
 
-    private bool CanStart => !IsPolling && _hostError == null && !string.IsNullOrWhiteSpace(Username)
-        && (!string.IsNullOrWhiteSpace(ApiKey) || HasWebView && !string.IsNullOrEmpty(Password));
+    private bool CanStart => !IsPolling && _hostError == null && !string.IsNullOrWhiteSpace(Username) && !string.IsNullOrWhiteSpace(ApiKey);
 
-    /// <summary>
-    /// Saves the username and key and starts tracking. Without a key, signs in with the password first and fills the key
-    /// box from the website, as the WPF app did.
-    /// </summary>
+    /// <summary>Saves the username and key and starts tracking.</summary>
     [RelayCommand(CanExecute = nameof(CanStart))]
-    private async Task Start()
+    private void Start()
     {
         _signInStatus = null;
-        if (string.IsNullOrWhiteSpace(ApiKey))
-        {
-            PasswordSignIn signIn = new(NewBrowserWindow!("RetroAchievements sign-in"), RaServer.Site, text => ShowSignInStatus(text, false));
-            string? key = await signIn.RunAsync(Username.Trim(), Password);
-            if (key == null)
-            {
-                ShowSignInStatus(LocalizationService.Get(signIn.Cancelled ? "Status_SignInCancelled" : "Status_ApiKeyScrapeFailed"), !signIn.Cancelled);
-                if (!signIn.Cancelled)
-                {
-                    KeyNeeded?.Invoke();
-                }
-                return;
-            }
-            (ApiKey, Password, _signInStatus) = (key, "", null);
-        }
         // Saved where the tracker reads them. It takes environment credentials first, which are never saved.
         if (EnvironmentCredentials.GetUsername() == null)
         {
@@ -235,6 +208,30 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         _settings.SaveSettings();
         _tracker.Start();
         IsPolling = true;
+    }
+
+    private bool CanSignIn => HasWebView && CanEditApiKey;
+
+    /// <summary>
+    /// Fills the key box from the website: the user signs in there in a window of its own (<see cref="SiteSignIn"/>),
+    /// so the app never sees the password.
+    /// </summary>
+    [RelayCommand(CanExecute = nameof(CanSignIn))]
+    private async Task SignIn()
+    {
+        SiteSignIn signIn = new(NewBrowserWindow!("RetroAchievements sign-in"), RaServer.Site, text => ShowSignInStatus(text, false));
+        string? key = await signIn.RunAsync();
+        if (key != null)
+        {
+            ApiKey = key;
+            ShowSignInStatus(LocalizationService.Get("Status_KeyFilled"), false);
+            return;
+        }
+        ShowSignInStatus(LocalizationService.Get(signIn.Cancelled ? "Status_SignInCancelled" : "Status_ApiKeyScrapeFailed"), !signIn.Cancelled);
+        if (!signIn.Cancelled)
+        {
+            KeyNeeded?.Invoke();
+        }
     }
 
     [RelayCommand(CanExecute = nameof(IsPolling))]

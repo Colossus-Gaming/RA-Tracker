@@ -94,10 +94,10 @@
   <data name="Dash_ClickToFocus" xml:space="preserve"><value>Click a locked achievement to focus it.</value></data>
   <data name="Dash_OpenInBrowser" xml:space="preserve"><value>Open in browser</value></data>
   <data name="Header_FindKey" xml:space="preserve"><value>Find your key</value></data>
-  <data name="Header_PasswordHelp" xml:space="preserve"><value>Only to read your Web API key from your RetroAchievements settings. It is not saved.</value></data>
-  <data name="Status_SigningIn" xml:space="preserve"><value>Signing in to RetroAchievements...</value></data>
+  <data name="Header_SignIn" xml:space="preserve"><value>Sign in</value></data>
+  <data name="Header_SignInHelp" xml:space="preserve"><value>Opens RetroAchievements in a window: sign in there, and the app reads your Web API key from your settings. Your password never reaches the app.</value></data>
   <data name="Status_ReadingKey" xml:space="preserve"><value>Signed in. Reading your Web API key...</value></data>
   <data name="Status_SignInWindow" xml:space="preserve"><value>Sign in to RetroAchievements in the window that opened.</value></data>
-  <data name="Status_SignInFailed" xml:space="preserve"><value>Sign-in failed. Check your password, or sign in in the window that opened.</value></data>
   <data name="Status_SignInCancelled" xml:space="preserve"><value>Sign-in cancelled.</value></data>
+  <data name="Status_KeyFilled" xml:space="preserve"><value>Signed in. Your Web API key is filled in: press Start.</value></data>
 </root>

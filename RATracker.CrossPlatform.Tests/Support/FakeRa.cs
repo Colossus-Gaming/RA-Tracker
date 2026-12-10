@@ -83,7 +83,7 @@ public sealed class FakeGame
 /// Tests change the state (add a game, play it, unlock) and every endpoint agrees, or make it fail
 /// (<see cref="Fail"/>, <see cref="GoDown"/>). A request the fake doesn't know is answered 404 and listed in
 /// <see cref="Unrecognised"/>, which every test should find empty. It also serves the bit of the website the desktop
-/// app's password sign-in uses: /login and /settings.
+/// app's sign-in uses: /login and /settings.
 /// </summary>
 public sealed class FakeRa : IDisposable
 {
@@ -407,9 +407,10 @@ public sealed class FakeRa : IDisposable
     private const string SessionCookie = "retroachievements_session";
 
     /// <summary>
-    /// The pages the password sign-in (RATracker.Core/Http/RaSignIn.cs) works on, in the shapes the scripts read: a sign-in
-    /// form whose fields only count what input events report, as React's do, and the settings page, an Inertia page
-    /// with the key in <c>#app[data-page]</c>. Signing in sets the session cookie /settings asks for. Null for the API.
+    /// The pages the sign-in (RATracker.Core/Http/RaSignIn.cs) works on: a sign-in form whose fields only count what
+    /// input events report, as React's do, and the settings page as the site's Inertia 3 renders it, the page JSON in
+    /// <c>&lt;script data-page="app" type="application/json"&gt;</c> before an empty <c>#app</c>, escaped as Inertia's
+    /// buildSSRBody does. Signing in sets the session cookie /settings asks for. Null for the API.
     /// </summary>
     private ResponseMessage? Website(IRequestMessage request)
     {
@@ -440,7 +441,8 @@ public sealed class FakeRa : IDisposable
                     props = new { userSettings = new { user = UserName, apiKey = KeyOnSettingsPage ? ApiKey : null } },
                     url = "/settings",
                 });
-                return Html($"<div id=\"app\" data-page=\"{WebUtility.HtmlEncode(props)}\"></div>");
+                string json = props.Replace("/", @"\/").Replace("<", @"\u003c");
+                return Html($"<script data-page=\"app\" type=\"application/json\">{json}</script><div id=\"app\"></div>");
         }
         return null;
     }

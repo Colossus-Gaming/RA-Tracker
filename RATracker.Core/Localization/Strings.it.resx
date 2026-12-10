@@ -94,10 +94,10 @@
   <data name="Dash_ClickToFocus" xml:space="preserve"><value>Fai clic su un obiettivo bloccato per metterlo a fuoco.</value></data>
   <data name="Dash_OpenInBrowser" xml:space="preserve"><value>Apri nel browser</value></data>
   <data name="Header_FindKey" xml:space="preserve"><value>Trova la chiave</value></data>
-  <data name="Header_PasswordHelp" xml:space="preserve"><value>Solo per leggere la tua chiave API Web dalle impostazioni di RetroAchievements. Non viene salvata.</value></data>
-  <data name="Status_SigningIn" xml:space="preserve"><value>Accesso a RetroAchievements...</value></data>
+  <data name="Header_SignIn" xml:space="preserve"><value>Accedi</value></data>
+  <data name="Header_SignInHelp" xml:space="preserve"><value>Apre RetroAchievements in una finestra: accedi lì e l&apos;app legge la tua chiave API Web dalle impostazioni. La tua password non arriva mai all&apos;app.</value></data>
   <data name="Status_ReadingKey" xml:space="preserve"><value>Accesso effettuato. Lettura della chiave API Web...</value></data>
   <data name="Status_SignInWindow" xml:space="preserve"><value>Accedi a RetroAchievements nella finestra che si è aperta.</value></data>
-  <data name="Status_SignInFailed" xml:space="preserve"><value>Accesso non riuscito. Controlla la password o accedi nella finestra che si è aperta.</value></data>
   <data name="Status_SignInCancelled" xml:space="preserve"><value>Accesso annullato.</value></data>
+  <data name="Status_KeyFilled" xml:space="preserve"><value>Accesso effettuato. La chiave API Web è inserita: premi Avvia.</value></data>
 </root>

@@ -65,17 +65,14 @@
                             <TextBlock Classes="muted" Text="{app:Loc Header_Username}"/>
                             <TextBox Name="UsernameBox" Width="170" Text="{Binding Username}" IsEnabled="{Binding CanEditUsername}"/>
                         </StackPanel>
-                        <!-- Only with a web view: Start signs in with it and reads the key from the website. -->
-                        <StackPanel IsVisible="{Binding HasWebView}">
-                            <TextBlock Classes="muted" Text="{app:Loc Header_Password}"/>
-                            <TextBox Name="PasswordBox" Width="170" PasswordChar="•" Text="{Binding Password}" IsEnabled="{Binding CanEditApiKey}"
-                                     ToolTip.Tip="{app:Loc Header_PasswordHelp}"/>
-                        </StackPanel>
                         <StackPanel>
                             <TextBlock Classes="muted" Text="{app:Loc Header_ApiKey}"/>
                             <TextBox Name="ApiKeyBox" Width="230" PasswordChar="•" Text="{Binding ApiKey}" IsEnabled="{Binding CanEditApiKey}"
                                      ToolTip.Tip="retroachievements.org: Settings → Keys → Web API Key"/>
                         </StackPanel>
+                        <!-- Only with a web view: the user signs in on the website in a window, and the key is read there. -->
+                        <Button Name="SignInButton" Content="{app:Loc Header_SignIn}" VerticalAlignment="Bottom" Command="{Binding SignInCommand}"
+                                IsVisible="{Binding HasWebView}" ToolTip.Tip="{app:Loc Header_SignInHelp}"/>
                         <Button Name="StartButton" Content="{app:Loc Header_Start, Format='▶ {0}'}" Classes="accent" MinWidth="90" VerticalAlignment="Bottom"
                                 Command="{Binding StartCommand}" IsVisible="{Binding !IsPolling}"/>
                         <Button Name="StopButton" Content="{app:Loc Header_Stop, Format='■ {0}'}" MinWidth="90" VerticalAlignment="Bottom"

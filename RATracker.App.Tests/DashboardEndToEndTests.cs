@@ -346,10 +346,10 @@ public class DashboardEndToEndTests
         window.Save("7-alerts-settings");
     }
 
-    // ---- Password sign-in, General Settings -------------------------------------------------------------------
+    // ---- Sign-in, General Settings -------------------------------------------------------------------------------
 
     [AvaloniaTest]
-    public async Task APassword_InsteadOfTheKey_SignsIn_FillsTheKeyBox_AndTracks()
+    public async Task SigningInOnTheSite_FillsTheKeyBox_ThenStartTracks()
     {
         _ra.AddGame(1, "Core Game", 2);
         MainWindow window = await OpenAsync();
@@ -357,26 +357,32 @@ public class DashboardEndToEndTests
         _dashboard!.NewBrowserWindow = _ => browser;
         Ui.Flush();
         window.Type("UsernameBox", FakeRa.UserName);
-        window.Type("PasswordBox", "a password");
-        window.Save("8-password");
+        window.Save("8-sign-in");
+
+        window.Click("SignInButton");
+        await Ui.Until(() => browser.Shown, "the sign-in window shown");
+        browser.Load("/"); // the user signs in there
+        await Ui.Until(() => window.Find<TextBox>("ApiKeyBox").Text == FakeRa.ApiKey, "the key filled in");
+        Assert.That(window.Find<TextBlock>("StatusText").Text, Is.EqualTo(LocalizationService.Get("Status_KeyFilled")));
 
         window.Click("StartButton");
 
         await Ui.Until(() => window.Find<TextBlock>("GameTitle").Text == "Core Game", "the game, tracked");
-        Assert.That(window.Find<TextBox>("ApiKeyBox").Text, Is.EqualTo(FakeRa.ApiKey));
-        Assert.That(window.Find<TextBox>("PasswordBox").Text, Is.Empty);
         Assert.That(browser.Loaded, Is.EqualTo(new[] { "/login", "/", "/settings" }));
+        Assert.That(window.Find<Button>("SignInButton").IsEffectivelyEnabled, Is.False, "not while tracking");
     }
 
     [AvaloniaTest]
     public async Task ASignInThatFindsNoKey_SaysSoInRed_AndPutsTheCursorInTheKeyBox()
     {
         MainWindow window = await OpenAsync();
-        _dashboard!.NewBrowserWindow = _ => new FakeBrowser(_ra.Url) { KeyOnPage = "" };
-        window.Type("UsernameBox", FakeRa.UserName);
-        window.Type("PasswordBox", "a password");
+        FakeBrowser browser = new(_ra.Url) { KeyOnPage = "" };
+        _dashboard!.NewBrowserWindow = _ => browser;
+        Ui.Flush();
 
-        window.Click("StartButton");
+        window.Click("SignInButton");
+        await Ui.Until(() => browser.Shown, "the sign-in window shown");
+        browser.Load("/");
 
         TextBlock status = window.Find<TextBlock>("StatusText");
         await Ui.Until(() => status.Classes.Contains("failed"), "the status, red");
@@ -386,7 +392,7 @@ public class DashboardEndToEndTests
     }
 
     [AvaloniaTest]
-    public async Task WithoutAWebView_ThereIsNoPasswordBoxOrGuideWindow_ButTheBrowserLinks()
+    public async Task WithoutAWebView_ThereIsNoSignInOrGuideWindow_ButTheBrowserLinks()
     {
         MainWindow window = await OpenAsync();
         _dashboard!.NewBrowserWindow = null;
@@ -394,7 +400,7 @@ public class DashboardEndToEndTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(window.Find<TextBox>("PasswordBox").IsEffectivelyVisible, Is.False);
+            Assert.That(window.Find<Button>("SignInButton").IsEffectivelyVisible, Is.False);
             Assert.That(window.Find<Button>("ViewGuideButton").IsEffectivelyVisible, Is.False);
             Assert.That(window.Find<Button>("OpenGuideButton").IsEffectivelyVisible, Is.True);
             HyperlinkButton link = window.Find<HyperlinkButton>("FindKeyLink");

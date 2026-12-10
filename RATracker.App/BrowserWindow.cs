@@ -7,7 +7,7 @@ using Avalonia.Platform;
 namespace RATracker.App;
 
 /// <summary>
-/// A window with a web page in it, for the password sign-in and the guide: the app's one seam around the native web
+/// A window with a web page in it, for the sign-in and the guide: the app's one seam around the native web
 /// view, so the tests drive the sign-in and the guide with a fake.
 /// </summary>
 public interface IBrowserWindow
@@ -50,7 +50,7 @@ public sealed class BrowserWindow : Window, IBrowserWindow
         _web.NavigationCompleted += (_, e) =>
         {
             Uri page = e.Request ?? _web.Source;
-            _address.Text = page.ToString(); // so the user sees which site asks for their password
+            _address.Text = page.ToString(); // so the user sees which site they sign in to
             PageLoaded?.Invoke(page);
         };
         // The address above the page.
@@ -61,7 +61,7 @@ public sealed class BrowserWindow : Window, IBrowserWindow
 
     /// <summary>
     /// Whether this computer has a web view the app can use. Not on a Linux without WebKitGTK or WPE WebKit, for one: the
-    /// app then offers neither the password sign-in nor the guide window, only the API key box and the browser.
+    /// app then offers neither the sign-in nor the guide window, only the API key box and the browser.
     /// </summary>
     public static bool IsAvailable { get; } = Adapters().Any(type => WebViewAdapterInfo.GetAdapterInfo(type).IsInstalled);
 
