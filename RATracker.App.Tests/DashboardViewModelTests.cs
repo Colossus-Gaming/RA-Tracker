@@ -4,9 +4,11 @@ using System.Text.Json;
 using System.Threading.Channels;
 using Avalonia.Headless.NUnit;
 using RATracker.App;
+using RATracker.Core.Localization;
 using RATracker.Models;
 using RATracker.Overlays;
 using RATracker.Tests.Support;
+using RATracker.WPF.Http;
 using RATracker.WPF.Models;
 using RATracker.WPF.Services;
 
@@ -407,6 +409,108 @@ public class DashboardViewModelTests
         Assert.That((dashboard.Username, dashboard.ApiKey), Is.EqualTo(("FromEnvironment", "env-key")));
         dashboard.StartCommand.Execute(null);
         Assert.That((Settings.Username, Settings.EncryptedApiKey), Is.EqualTo(("Saved", "")));
+    }
+
+    // ---- Password sign-in (PasswordSignInTests has its steps) ------------------------------------------------------
+
+    [AvaloniaTest]
+    public async Task Start_WithAPasswordInsteadOfAKey_SignsIn_FillsTheKey_AndStarts_ForgettingThePassword()
+    {
+        FakeBrowser browser = new(RaServer.Site);
+        _dashboard.NewBrowserWindow = _ => browser;
+        _dashboard.Username = "Someone";
+        Assert.That(_dashboard.StartCommand.CanExecute(null), Is.False, "no key or password");
+        _dashboard.Password = "pw";
+        Assert.That(_dashboard.StartCommand.CanExecute(null), Is.True);
+
+        _dashboard.StartCommand.Execute(null);
+        await Ui.Until(() => _dashboard.IsPolling, "tracking");
+
+        Assert.That((_dashboard.ApiKey, _dashboard.Password), Is.EqualTo((FakeBrowser.Key, "")));
+        Assert.That((Settings.Username, SettingsService.Instance.GetApiKey()), Is.EqualTo(("Someone", FakeBrowser.Key)));
+        Assert.That(browser.Scripts[0], Is.EqualTo(RaSignIn.FillLogin("Someone", "pw")));
+        Assert.That(browser.IsClosed, Is.True);
+    }
+
+    [AvaloniaTest]
+    public async Task ASignInWithoutAKey_SaysSoInRed_AndAsksForTheKey()
+    {
+        FakeBrowser browser = new(RaServer.Site) { KeyOnPage = "" };
+        _dashboard.NewBrowserWindow = _ => browser;
+        (_dashboard.Username, _dashboard.Password) = ("Someone", "pw");
+        bool asked = false;
+        _dashboard.KeyNeeded += () => asked = true;
+
+        _dashboard.StartCommand.Execute(null);
+        await Ui.Until(() => asked, "the key asked for");
+
+        Assert.That((_dashboard.Status, _dashboard.StatusFailed), Is.EqualTo((LocalizationService.Get("Status_ApiKeyScrapeFailed"), true)));
+        Assert.That(_dashboard.IsPolling, Is.False);
+        Assert.That(_dashboard.StartCommand.CanExecute(null), Is.True, "the password is kept, to try again");
+
+        // The hub's own status shows again from the next Start.
+        _dashboard.ApiKey = "a-key";
+        _dashboard.StartCommand.Execute(null);
+        _hub.Status = "Checking";
+        Ui.Flush();
+        Assert.That((_dashboard.Status, _dashboard.StatusFailed), Is.EqualTo(("Checking", false)));
+    }
+
+    [AvaloniaTest]
+    public async Task ClosingTheSignInWindow_Cancels_WithoutRed()
+    {
+        FakeBrowser browser = new(RaServer.Site) { FillResult = "fields-not-found" };
+        _dashboard.NewBrowserWindow = _ => browser;
+        (_dashboard.Username, _dashboard.Password) = ("Someone", "pw");
+
+        _dashboard.StartCommand.Execute(null);
+        await Ui.Until(() => browser.Shown, "the window shown");
+        browser.UserCloses();
+        await Ui.Until(() => _dashboard.Status == LocalizationService.Get("Status_SignInCancelled"), "cancelled");
+
+        Assert.That((_dashboard.StatusFailed, _dashboard.IsPolling), Is.EqualTo((false, false)));
+    }
+
+    [AvaloniaTest]
+    public void WithoutAWebView_APasswordCannotStart_AndThereIsNoGuideWindow()
+    {
+        _dashboard.NewBrowserWindow = null;
+        (_dashboard.Username, _dashboard.Password) = ("Someone", "pw");
+
+        Assert.That(_dashboard.HasWebView, Is.False);
+        Assert.That(_dashboard.StartCommand.CanExecute(null), Is.False);
+        Assert.That(_dashboard.ViewGuideCommand.CanExecute(null), Is.False);
+        Assert.That(_dashboard.KeyPage, Is.EqualTo(new Uri(RaServer.Site + "/settings")), "the link to the key");
+    }
+
+    // ---- Guide ------------------------------------------------------------------------------------------------
+
+    [AvaloniaTest]
+    public void TheGuide_IsTheGamesPage_InOneWindow()
+    {
+        List<FakeBrowser> windows = new();
+        _dashboard.NewBrowserWindow = _ =>
+        {
+            windows.Add(new FakeBrowser(RaServer.Site));
+            return windows[^1];
+        };
+        Assert.That(_dashboard.GuideUrl, Is.EqualTo(RaServer.Site), "the site, with no game");
+
+        Publish(Game(228, ("Core", AchievementSetType.Core, 3, 0)));
+        Assert.That(_dashboard.GuideUrl, Is.EqualTo(RaServer.Site + "/game/228"));
+        _dashboard.ViewGuideCommand.Execute(null);
+        Publish(Game(229, ("Core", AchievementSetType.Core, 3, 0)));
+        _dashboard.ViewGuideCommand.Execute(null);
+        Ui.Flush();
+
+        Assert.That(windows, Has.Count.EqualTo(1));
+        Assert.That(windows[0].Shown, Is.True);
+        Assert.That(windows[0].Loaded, Is.EqualTo(new[] { "/game/228", "/game/229" }));
+
+        // Closed, the next guide opens a new window.
+        windows[0].UserCloses();
+        _dashboard.ViewGuideCommand.Execute(null);
+        Assert.That(windows, Has.Count.EqualTo(2));
     }
 
     [AvaloniaTest]

@@ -3,8 +3,10 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.DependencyInjection;
+using RATracker.Core.Localization;
 using RATracker.Models;
 using RATracker.Overlays;
+using RATracker.WPF.Http;
 using RATracker.WPF.Services;
 
 namespace RATracker.App;
@@ -58,6 +60,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         ApiKey = EnvironmentCredentials.GetApiKey() ?? _settings.GetApiKey();
         Pages = OverlayPages.Select(p => new OverlayPage(p.Name, address.TrimEnd('/') + p.Path, p.Size)).ToList();
         OverlaySettings = OverlaySettingsPage.All(_settings.Settings, name => Pages.Single(p => p.Name == name), hub, OnOverlaySettingChanged);
+        General = new GeneralSettings(_settings, () => ApiKey, OnLanguageChanged);
 
         hub.Changed += OnHubChanged;
         SyncStatus();
@@ -89,6 +92,12 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
                 $"The OBS pages can't be served: {e.Message} Close the program using that port (another RA Tracker?) and restart this one.");
         }
         dashboard._host = host;
+
+        // As the WPF app's AutoStart: with a username and key at hand (saved, or from the environment).
+        if (dashboard.General.AutoStart && dashboard.CanStart)
+        {
+            dashboard.StartCommand.Execute(null);
+        }
         return dashboard;
     }
 
@@ -153,6 +162,34 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         _ => null,
     };
 
+    /// <summary>
+    /// The account's password, for a user without their key at hand: Start signs in on the website with it and reads
+    /// the key there (<see cref="PasswordSignIn"/>). Never saved, and forgotten once the key is in.
+    /// </summary>
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(StartCommand))]
+    private string _password = "";
+
+    /// <summary>
+    /// Opens a browser window with this title: the system's web view, or null when there is none (a Linux without
+    /// WebKitGTK). Without one the app offers no password sign-in and no guide window. The tests set a fake.
+    /// </summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasWebView))]
+    [NotifyCanExecuteChangedFor(nameof(StartCommand), nameof(ViewGuideCommand))]
+    private Func<string, IBrowserWindow>? _newBrowserWindow = BrowserWindow.IsAvailable ? title => new BrowserWindow(title) : null;
+
+    public bool HasWebView => NewBrowserWindow != null;
+
+    /// <summary>The website's settings page, where the Web API key is shown.</summary>
+    public Uri KeyPage { get; } = new(RaServer.Site + "/settings");
+
+    /// <summary>The sign-in found no key: the window moves the focus to the key box.</summary>
+    public event Action? KeyNeeded;
+
+    // What the password sign-in says, shown instead of the hub's status until the next Start.
+    private (string Text, bool Failed)? _signInStatus;
+
     /// <summary>The tracker's status; red (<see cref="StatusFailed"/>) when the last poll failed.</summary>
     [ObservableProperty]
     private string _status = "";
@@ -160,11 +197,32 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
     [ObservableProperty]
     private bool _statusFailed;
 
-    private bool CanStart => !IsPolling && _hostError == null && !string.IsNullOrWhiteSpace(Username) && !string.IsNullOrWhiteSpace(ApiKey);
+    private bool CanStart => !IsPolling && _hostError == null && !string.IsNullOrWhiteSpace(Username)
+        && (!string.IsNullOrWhiteSpace(ApiKey) || HasWebView && !string.IsNullOrEmpty(Password));
 
+    /// <summary>
+    /// Saves the username and key and starts tracking. Without a key, signs in with the password first and fills the key
+    /// box from the website, as the WPF app did.
+    /// </summary>
     [RelayCommand(CanExecute = nameof(CanStart))]
-    private void Start()
+    private async Task Start()
     {
+        _signInStatus = null;
+        if (string.IsNullOrWhiteSpace(ApiKey))
+        {
+            PasswordSignIn signIn = new(NewBrowserWindow!("RetroAchievements sign-in"), RaServer.Site, text => ShowSignInStatus(text, false));
+            string? key = await signIn.RunAsync(Username.Trim(), Password);
+            if (key == null)
+            {
+                ShowSignInStatus(LocalizationService.Get(signIn.Cancelled ? "Status_SignInCancelled" : "Status_ApiKeyScrapeFailed"), !signIn.Cancelled);
+                if (!signIn.Cancelled)
+                {
+                    KeyNeeded?.Invoke();
+                }
+                return;
+            }
+            (ApiKey, Password, _signInStatus) = (key, "", null);
+        }
         // Saved where the tracker reads them. It takes environment credentials first, which are never saved.
         if (EnvironmentCredentials.GetUsername() == null)
         {
@@ -188,8 +246,14 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
 
     private void SyncStatus()
     {
-        Status = _hostError ?? _hub.Status;
-        StatusFailed = _hostError != null || _hub.PollFailed;
+        Status = _hostError ?? _signInStatus?.Text ?? _hub.Status;
+        StatusFailed = _hostError != null || (_signInStatus?.Failed ?? _hub.PollFailed);
+    }
+
+    private void ShowSignInStatus(string text, bool failed)
+    {
+        _signInStatus = (text, failed);
+        SyncStatus();
     }
 
     // ---- User profile -----------------------------------------------------------------------------------------
@@ -211,7 +275,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         }
     }
 
-    public string UserRank => User is { Rank: > 0 } user ? "#" + user.Rank : "No Rank";
+    public string UserRank => User is { Rank: > 0 } user ? "#" + user.Rank : LocalizationService.Get("Dash_NoRank");
 
     public string UserPoints => (User?.TotalPoints ?? 0).ToString("N0");
 
@@ -224,7 +288,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
     /// <summary>The game on show, as the core models it: its sets, each in display order.</summary>
     public GameInfo? Game { get; private set; }
 
-    public string GameTitle => Game?.Title ?? "No game loaded";
+    public string GameTitle => Game?.Title ?? LocalizationService.Get("Dash_NoGameLoaded");
 
     public IReadOnlyList<AchievementSet> Sets { get; private set; } = Array.Empty<AchievementSet>();
 
@@ -271,7 +335,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
 
     public string ProgressText => IsMastered ? "MASTERED!" : $"{Percent:F1}%";
 
-    public string CountText => $"{Earned} / {Total} achievements";
+    public string CountText => $"{Earned} / {Total} {LocalizationService.Get("Dash_Achievements")}";
 
     /// <summary>
     /// The highlighted row of the achievement list: the focus. Clicking a locked achievement focuses it, on OBS too.
@@ -318,6 +382,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         Sets = game?.AchievementSets ?? new List<AchievementSet>();
         OnPropertyChanged(nameof(Game));
         OnPropertyChanged(nameof(GameTitle));
+        OnPropertyChanged(nameof(GuideUrl));
         OnPropertyChanged(nameof(Sets));
         OnPropertyChanged(nameof(HasMultipleSets));
         AchievementSet? set = newGame ? SavedSet() : Sets.FirstOrDefault(s => s.Id == setId);
@@ -405,7 +470,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
     /// <summary>Where <see cref="Focus"/> is in <see cref="Locked"/>; -1 when it isn't.</summary>
     public int FocusIndex => _focusIndex;
 
-    public string FocusTitle => _focus?.Title ?? "No achievement selected";
+    public string FocusTitle => _focus?.Title ?? LocalizationService.Get("Dash_NoAchievementSelected");
 
     private bool HasFocus => _focus != null;
 
@@ -473,6 +538,40 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         SelectRow(focus);
     }
 
+    // ---- Guide ----------------------------------------------------------------------------------------------
+
+    private IBrowserWindow? _guide;
+
+    /// <summary>The game's page on RetroAchievements, where its guide is linked; the site's front page with no game.</summary>
+    public string GuideUrl => Game is { Id: > 0 } game ? $"{RaServer.Site}/game/{game.Id}" : RaServer.Site;
+
+    /// <summary>The guide in a window of its own, one for all games; "Open in browser" works without a web view.</summary>
+    [RelayCommand(CanExecute = nameof(HasWebView))]
+    private void ViewGuide()
+    {
+        if (_guide == null)
+        {
+            _guide = NewBrowserWindow!("RA Guide");
+            _guide.Closed += (_, _) => _guide = null;
+        }
+        _guide.Show();
+        _guide.Navigate(new Uri(GuideUrl));
+    }
+
+    // ---- General Settings ---------------------------------------------------------------------------------------
+
+    public GeneralSettings General { get; }
+
+    // The strings built here follow a new language (and its number format); the window's own follow by themselves.
+    private void OnLanguageChanged()
+    {
+        foreach (string property in new[] { nameof(UserRank), nameof(UserPoints), nameof(UserTruePoints), nameof(GameTitle), nameof(ProgressText),
+            nameof(CountText), nameof(FocusTitle), nameof(LabelsFolderText) })
+        {
+            OnPropertyChanged(property);
+        }
+    }
+
     // ---- OBS: page URLs, stream labels, test alerts -----------------------------------------------------------
 
     public IReadOnlyList<OverlayPage> Pages { get; }
@@ -515,6 +614,8 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
     }
 
     public string LabelsFolder => StreamLabelService.BasePath;
+
+    public string LabelsFolderText => string.Format(LocalizationService.Get("Dash_LabelsFolder"), LabelsFolder);
 
     [RelayCommand]
     private void TestUnlock() => _hub.PublishTestUnlock();

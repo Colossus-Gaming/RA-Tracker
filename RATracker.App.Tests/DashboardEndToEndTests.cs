@@ -6,6 +6,7 @@ using Avalonia.Input.Platform;
 using Avalonia.Media;
 using Avalonia.VisualTree;
 using RATracker.App;
+using RATracker.Core.Localization;
 using RATracker.Tests.Support;
 using RATracker.WPF.Models;
 using RATracker.WPF.Services;
@@ -53,6 +54,9 @@ public class DashboardEndToEndTests
         (Settings.Username, Settings.EncryptedApiKey, Settings.EnableStreamLabels,
             Settings.LastPlayedGameId, Settings.LastSelectedSetId, Settings.LastSelectedSetName) = _saved;
         (Settings.UserInfoOverlay, Settings.FocusOverlay, Settings.AlertsOverlay) = (new(), new(), new());
+        (Settings.AutoStart, Settings.EnableApiLogging, Settings.Language) = (false, false, "");
+        LocalizationService.Instance.SetLanguage("");
+        CrashLogger.DiagnosticsEnabled = false;
         SettingsService.Instance.SaveSettings();
         StreamLabelService.Instance.IsEnabled = false;
         try
@@ -340,6 +344,141 @@ public class DashboardEndToEndTests
         await events.Next("settings", s => s.GetProperty("alerts").GetProperty("left").GetDouble() == 64, "the panel's new place, live");
         Assert.That(Settings.AlertAchievementLeft, Is.EqualTo(64));
         window.Save("7-alerts-settings");
+    }
+
+    // ---- Password sign-in, General Settings -------------------------------------------------------------------
+
+    [AvaloniaTest]
+    public async Task APassword_InsteadOfTheKey_SignsIn_FillsTheKeyBox_AndTracks()
+    {
+        _ra.AddGame(1, "Core Game", 2);
+        MainWindow window = await OpenAsync();
+        FakeBrowser browser = new(_ra.Url) { KeyOnPage = FakeRa.ApiKey };
+        _dashboard!.NewBrowserWindow = _ => browser;
+        Ui.Flush();
+        window.Type("UsernameBox", FakeRa.UserName);
+        window.Type("PasswordBox", "a password");
+        window.Save("8-password");
+
+        window.Click("StartButton");
+
+        await Ui.Until(() => window.Find<TextBlock>("GameTitle").Text == "Core Game", "the game, tracked");
+        Assert.That(window.Find<TextBox>("ApiKeyBox").Text, Is.EqualTo(FakeRa.ApiKey));
+        Assert.That(window.Find<TextBox>("PasswordBox").Text, Is.Empty);
+        Assert.That(browser.Loaded, Is.EqualTo(new[] { "/login", "/", "/settings" }));
+    }
+
+    [AvaloniaTest]
+    public async Task ASignInThatFindsNoKey_SaysSoInRed_AndPutsTheCursorInTheKeyBox()
+    {
+        MainWindow window = await OpenAsync();
+        _dashboard!.NewBrowserWindow = _ => new FakeBrowser(_ra.Url) { KeyOnPage = "" };
+        window.Type("UsernameBox", FakeRa.UserName);
+        window.Type("PasswordBox", "a password");
+
+        window.Click("StartButton");
+
+        TextBlock status = window.Find<TextBlock>("StatusText");
+        await Ui.Until(() => status.Classes.Contains("failed"), "the status, red");
+        Assert.That(status.Text, Is.EqualTo(LocalizationService.Get("Status_ApiKeyScrapeFailed")));
+        Assert.That(window.Find<TextBox>("ApiKeyBox").IsFocused, Is.True);
+        window.Save("9-sign-in-no-key");
+    }
+
+    [AvaloniaTest]
+    public async Task WithoutAWebView_ThereIsNoPasswordBoxOrGuideWindow_ButTheBrowserLinks()
+    {
+        MainWindow window = await OpenAsync();
+        _dashboard!.NewBrowserWindow = null;
+        Ui.Flush();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(window.Find<TextBox>("PasswordBox").IsEffectivelyVisible, Is.False);
+            Assert.That(window.Find<Button>("ViewGuideButton").IsEffectivelyVisible, Is.False);
+            Assert.That(window.Find<Button>("OpenGuideButton").IsEffectivelyVisible, Is.True);
+            HyperlinkButton link = window.Find<HyperlinkButton>("FindKeyLink");
+            Assert.That(link.IsEffectivelyVisible, Is.True);
+            Assert.That(link.NavigateUri, Is.EqualTo(new Uri(_ra.Url + "/settings")));
+        });
+        window.Save("10-no-web-view");
+    }
+
+    [AvaloniaTest]
+    public async Task AutoStart_TracksOnLaunch_WithTheSavedUsernameAndKey()
+    {
+        _ra.AddGame(1, "Core Game", 2);
+        Settings.Username = FakeRa.UserName;
+        SettingsService.Instance.SetApiKey(FakeRa.ApiKey);
+        Settings.AutoStart = true;
+
+        MainWindow window = await OpenAsync();
+
+        await Ui.Until(() => window.Find<TextBlock>("GameTitle").Text == "Core Game", "the game, with no click");
+        Assert.That(window.Find<Button>("StopButton").IsEffectivelyVisible, Is.True);
+    }
+
+    [AvaloniaTest]
+    public async Task AutoStart_WithoutAKey_Waits()
+    {
+        Settings.Username = FakeRa.UserName;
+        Settings.AutoStart = true;
+
+        MainWindow window = await OpenAsync();
+
+        TextBlock status = window.Find<TextBlock>("StatusText");
+        await Ui.Until(() => status.Text == "Stopped.", "the tracker waiting for Start");
+        Assert.That(_dashboard!.IsPolling, Is.False);
+    }
+
+    [AvaloniaTest]
+    public async Task ALanguage_ChangesTheDashboardAtOnce()
+    {
+        _ra.AddGame(1, "Core Game", 3);
+        MainWindow window = await SignedInAsync("Core Game");
+        window.Click("GeneralTab");
+        ComboBox picker = window.Find<ComboBox>("LanguagePicker");
+        Assert.That(picker.SelectedItem, Is.EqualTo(LocalizationService.AvailableLanguages[0]), "the system's language");
+        window.Save("11-general-settings");
+
+        picker.SelectedItem = LocalizationService.AvailableLanguages.Single(l => l.Code == "de");
+        Ui.Flush();
+
+        Assert.That(Settings.Language, Is.EqualTo("de"));
+        Assert.That(window.Find<TabItem>("GeneralTab").Header, Is.EqualTo("Allgemeine Einstellungen"));
+        window.Click("DashboardTab");
+        Assert.Multiple(() =>
+        {
+            Assert.That(window.Find<Button>("StopButton").Content, Is.EqualTo("■ Stopp"));
+            Assert.That(window.Find<TextBlock>("CountText").Text, Is.EqualTo("0 / 3 Erfolge"));
+            Assert.That(window.Find<TextBlock>("ProgressText").Text, Is.EqualTo("0,0%"), "German numbers");
+            Assert.That(window.Find<Button>("SetFocusButton").Content, Is.EqualTo("Fokus setzen"));
+        });
+        window.Save("12-german");
+    }
+
+    [AvaloniaTest]
+    public async Task ApiLogging_WritesTheDiagnosticLog_FromTheNextStart()
+    {
+        _ra.AddGame(1, "Core Game", 2);
+        foreach (string old in Directory.Exists(CrashLogger.LogDirectory) ? Directory.GetFiles(CrashLogger.LogDirectory, "diag-*.log") : [])
+        {
+            File.Delete(old);
+        }
+        MainWindow window = await OpenAsync();
+        window.Click("GeneralTab");
+        window.Click("ApiLoggingToggle");
+        Assert.That(Settings.EnableApiLogging, Is.True);
+        window.Click("DashboardTab");
+
+        window.Type("UsernameBox", FakeRa.UserName);
+        window.Type("ApiKeyBox", FakeRa.ApiKey);
+        window.Click("StartButton");
+        await Ui.Until(() => window.Find<TextBlock>("GameTitle").Text == "Core Game", "the game");
+
+        string log = File.ReadAllText(Directory.GetFiles(CrashLogger.LogDirectory, "diag-*.log").Single());
+        Assert.That(log, Does.Contain("poll"));
+        Assert.That(log, Does.Not.Contain(FakeRa.ApiKey), "the key stays out of a log sent with a bug report");
     }
 
     // ---- Helpers ---------------------------------------------------------------------------------------------

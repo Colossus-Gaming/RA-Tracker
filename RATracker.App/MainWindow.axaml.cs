@@ -8,7 +8,30 @@ namespace RATracker.App;
 
 public partial class MainWindow : Window
 {
-    public MainWindow() => InitializeComponent();
+    public MainWindow()
+    {
+        InitializeComponent();
+        DataContextChanged += (_, _) =>
+        {
+            if (DataContext is MainViewModel dashboard)
+            {
+                dashboard.KeyNeeded += () => ApiKeyBox.Focus();
+            }
+        };
+    }
+
+    // The game's page on the site, in the default browser: also where no web view is.
+    private async void OnOpenGuide(object? sender, RoutedEventArgs e)
+    {
+        if (DataContext is MainViewModel dashboard)
+        {
+            await Launcher.LaunchUriAsync(new Uri(dashboard.GuideUrl));
+        }
+    }
+
+    // The diagnostic log's folder (the path isn't shown: the window may be on stream).
+    private async void OnOpenLogFolder(object? sender, RoutedEventArgs e) =>
+        await Launcher.LaunchDirectoryInfoAsync(Directory.CreateDirectory(CrashLogger.LogDirectory));
 
     // From the dashboard's page list, or an Overlay Settings page.
     private async void OnCopy(object? sender, RoutedEventArgs e)
