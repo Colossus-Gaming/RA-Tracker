@@ -54,6 +54,14 @@ yet: download it again from the next release.
 It uses the Windows app's settings, including your username and key, so close one app before opening the
 other.
 
+### Release candidates
+
+Every commit to `main` publishes a release candidate: a pre-release on the
+[Releases page](https://github.com/Colossus-Gaming/RA-Tracker/releases), named like `v1.3.2-rc.4`, with the
+same downloads as a release. Candidates are for trying what's coming before it's released. Only the newest is
+kept. The Windows app updates to candidates only when **Include pre-releases (test builds)** is ticked in
+the new app's General Settings; the two apps share that setting.
+
 ## Usage
 
 1. Find your **Web API key** on the site's
@@ -143,13 +151,16 @@ $env:RA_PASSWORD = "your-password"      # the Windows app only: its behind-the-s
 ### Releases
 
 [`.github/workflows/release.yml`](.github/workflows/release.yml) produces a release when a `v*` tag is
-pushed on `main`:
+pushed on `main`, and a release candidate for every commit to `main`:
 
 - It publishes a self-contained build of the Windows app, packages it with Velopack, and uploads the
   installer.
 - It adds the new app's preview builds for Windows, macOS and Linux.
 - Upgrade notes come from `docs/release-notes/after-<previous tag>.md` and go above GitHub's generated
   notes.
+- A candidate is a pre-release, never marked Latest. It is numbered after the latest release: the next
+  patch, plus the number of commits since that release (`v1.3.1` and 4 commits make `v1.3.2-rc.4`). Each
+  new candidate deletes the older ones and their tags. A commit that is itself a release gets no candidate.
 
 Developer tooling (the `--probe-*` commands, file logging, the debug game pin) compiles only in Debug
 builds, so a Release build never carries it.
