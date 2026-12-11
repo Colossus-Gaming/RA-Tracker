@@ -1,5 +1,3 @@
-using System.Net;
-using System.Net.Http.Json;
 using System.Text.Json;
 using RATracker.Models;
 using RATracker.Overlays;
@@ -238,42 +236,20 @@ public class HubStreamLabelTests
     }
 
     [Test]
-    public async Task TheControlPageSwitch_IsSaved_AndANewStartRemembersIt()
+    public async Task TheSwitch_WritesThemAtOnce_AndTheSavedSettingSwitchesThemOnAtStart()
     {
-        await using (LiveHost host = await LiveHost.StartAsync())
+        await using (LiveHost host = await LiveHost.StartAsync(track: false))
         {
-            using HttpClient http = new() { BaseAddress = host.Address };
             host.Hub.PublishUser(SampleData.User());
-
-            Assert.That((await http.PostAsJsonAsync("labels", new { enabled = true })).StatusCode, Is.EqualTo(HttpStatusCode.OK));
-
-            Assert.That(SettingsService.Instance.Settings.EnableStreamLabels, Is.True);
+            host.Hub.EnableLabels(true);
             Assert.That(Label("user-info/points.txt"), Is.EqualTo("12345"), "written as soon as they're switched on");
-            using JsonDocument status = JsonDocument.Parse(await http.GetStringAsync("status"));
-            Assert.That(status.RootElement.GetProperty("labels").GetProperty("enabled").GetBoolean(), Is.True);
-            Assert.That(File.ReadAllText(Path.Combine(SettingsService.DataDirectory, "settings.json")), Does.Contain("\"EnableStreamLabels\": true").IgnoreCase);
         }
 
+        SettingsService.Instance.Settings.EnableStreamLabels = true;
         StreamLabelService.Instance.IsEnabled = false;
-        await using (LiveHost again = await LiveHost.StartAsync())
+        await using (LiveHost again = await LiveHost.StartAsync(track: false))
         {
             Assert.That(StreamLabelService.Instance.IsEnabled, Is.True, "the saved setting switches them on at start");
         }
-    }
-
-    [Test]
-    public async Task TheSwitch_TakesOnlyJson_FromTheAppsOwnPages()
-    {
-        await using LiveHost host = await LiveHost.StartAsync();
-        using HttpClient http = new() { BaseAddress = host.Address };
-
-        HttpResponseMessage form = await http.PostAsync("labels", new FormUrlEncodedContent(new Dictionary<string, string> { ["enabled"] = "true" }));
-        Assert.That(form.StatusCode, Is.EqualTo(HttpStatusCode.UnsupportedMediaType));
-
-        using HttpRequestMessage foreign = new(HttpMethod.Post, "labels") { Content = JsonContent.Create(new { enabled = true }) };
-        foreign.Headers.Add("Origin", "https://evil.example");
-        Assert.That((await http.SendAsync(foreign)).StatusCode, Is.EqualTo(HttpStatusCode.Forbidden));
-
-        Assert.That(SettingsService.Instance.Settings.EnableStreamLabels, Is.False);
     }
 }

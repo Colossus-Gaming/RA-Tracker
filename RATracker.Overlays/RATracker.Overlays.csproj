@@ -3,8 +3,9 @@
   <PropertyGroup>
     <!-- Plain net8.0 like RATracker.Core: this host runs on macOS, Linux and Windows. It drives the
          core's tracking loop and serves each overlay as a page for an OBS Browser Source, so no
-         desktop UI framework is involved. -->
+         desktop UI framework is involved. A library: the desktop app (RATracker.App) runs it. -->
     <TargetFramework>net8.0</TargetFramework>
+    <OutputType>Library</OutputType>
     <AssemblyName>RATracker.Overlays</AssemblyName>
     <RootNamespace>RATracker.Overlays</RootNamespace>
     <Nullable>enable</Nullable>

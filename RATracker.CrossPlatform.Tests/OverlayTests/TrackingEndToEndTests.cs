@@ -1,8 +1,7 @@
 using System.Diagnostics;
 using System.Globalization;
-using System.Net;
-using System.Net.Http.Json;
 using System.Text.Json;
+using RATracker.Overlays;
 using RATracker.Tests.Support;
 using RATracker.WPF.Models;
 using RATracker.WPF.Services;
@@ -199,9 +198,8 @@ public partial class TrackingEndToEndTests
         }
         await using LiveHost host = await StartAsync();
         await using EventStream events = await EventStream.OpenAsync(host.Address);
-        using HttpClient http = new() { BaseAddress = host.Address };
         Assert.That(FocusId(await events.Next("focus")), Is.EqualTo(list[1].Id), "first the first locked one");
-        Assert.That((await http.PostAsync("focus/" + list[2].Id, null)).StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        Assert.That(host.Hub.SetFocus(list[2].Id), Is.True);
         await events.Next("focus", f => FocusId(f) == list[2].Id, "the picked one");
 
         _ra.Unlock(list[2]);
@@ -307,20 +305,20 @@ public partial class TrackingEndToEndTests
 
         await using LiveHost host = await LiveHost.StartAsync();
         await using EventStream events = await EventStream.OpenAsync(host.Address);
-        using HttpClient http = new() { BaseAddress = host.Address };
 
-        string status = await StatusUntil(http, s => s.StartsWith("RetroAchievements error", StringComparison.Ordinal), "an error");
+        string status = await StatusUntil(host.Hub, s => s.StartsWith("RetroAchievements error", StringComparison.Ordinal), "an error");
         Assert.That(status, Does.Contain("Web API key"), "it says what to check");
         host.Hub.Publish("marker", null);
         await events.Next("marker");
         Assert.That(events.History.Where(e => e.Type is "game" or "user"), Is.Empty, "nothing to show for a refused key");
         Assert.That(_ra.CallsTo("API_GetGameInfoAndUserProgress"), Is.Zero);
 
-        HttpResponseMessage saved = await http.PostAsJsonAsync("settings", new { username = FakeRa.UserName, apiKey = FakeRa.ApiKey });
-        Assert.That(saved.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        // As the desktop app's Start does: save the key, then track with it.
+        SettingsService.Instance.SetApiKey(FakeRa.ApiKey);
+        host.Tracker.Start();
 
         Assert.That(Str(await events.Next("game"), "title"), Is.EqualTo("Core Game"));
-        await StatusUntil(http, s => !s.StartsWith("RetroAchievements error", StringComparison.Ordinal), "the error gone");
+        await StatusUntil(host.Hub, s => !s.StartsWith("RetroAchievements error", StringComparison.Ordinal), "the error gone");
     }
 
     [Test]
@@ -329,15 +327,14 @@ public partial class TrackingEndToEndTests
         _ra.AddGame(1, "Core Game", 2);
         await using LiveHost host = await StartAsync();
         await using EventStream events = await EventStream.OpenAsync(host.Address);
-        using HttpClient http = new() { BaseAddress = host.Address };
         await events.Next("game");
 
         _ra.RejectKey = true;
-        await StatusUntil(http, s => s.StartsWith("RetroAchievements error", StringComparison.Ordinal), "an error");
+        await StatusUntil(host.Hub, s => s.StartsWith("RetroAchievements error", StringComparison.Ordinal), "an error");
         Assert.That(host.Hub.Focus, Is.Not.Null, "the game stays on the overlays");
 
         _ra.RejectKey = false;
-        await StatusUntil(http, s => !s.StartsWith("RetroAchievements error", StringComparison.Ordinal), "the error gone");
+        await StatusUntil(host.Hub, s => !s.StartsWith("RetroAchievements error", StringComparison.Ordinal), "the error gone");
     }
 
     [Test]
@@ -366,9 +363,8 @@ public partial class TrackingEndToEndTests
         target.Title = "Star Road";
         await using LiveHost host = await StartAsync();
         await using EventStream events = await EventStream.OpenAsync(host.Address);
-        using HttpClient http = new() { BaseAddress = host.Address };
         await events.Next("game");
-        Assert.That((await http.PostAsJsonAsync("labels", new { enabled = true })).StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        host.Hub.EnableLabels(true);
 
         _ra.Unlock(target);
         await events.Next("game", g => Earned(g, target.Id), "it earned");
@@ -411,20 +407,19 @@ public partial class TrackingEndToEndTests
         ? DateTime.Parse(at, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal)
         : null;
 
-    private static async Task<string> StatusUntil(HttpClient http, Func<string, bool> condition, string what, int seconds = 10)
+    private static async Task<string> StatusUntil(OverlayHub hub, Func<string, bool> condition, string what, int seconds = 10)
     {
         Stopwatch clock = Stopwatch.StartNew();
         while (true)
         {
-            using JsonDocument status = JsonDocument.Parse(await http.GetStringAsync("status"));
-            string text = status.RootElement.GetProperty("status").GetString() ?? "";
+            string text = hub.Status;
             if (condition(text))
             {
                 return text;
             }
             if (clock.Elapsed > TimeSpan.FromSeconds(seconds))
             {
-                Assert.Fail($"/status never showed {what} in {seconds} s; it says \"{text}\"");
+                Assert.Fail($"the status never showed {what} in {seconds} s; it says \"{text}\"");
             }
             await Task.Delay(50);
         }

@@ -53,17 +53,4 @@ public class BeforeDataPageTests : PageFixture
         Assert.That(await IsClearAsync(Page), Is.False, "it draws now");
         await ShotAsync();
     }
-
-    [Test]
-    public async Task Control_BeforeAnyGame_WaitsForOne_AndShowsTheStatus()
-    {
-        await OpenAsync("index.html");
-
-        await Expect(Page.Locator("#status")).ToHaveTextAsync("Enter your RetroAchievements username and Web API key.");
-        await Expect(Page.Locator("#focus")).ToBeDisabledAsync();
-        await Expect(Page.Locator("#focus option")).ToHaveTextAsync(new[] { "Waiting for a game…" });
-        await Expect(Page.Locator("#setFocus")).ToBeDisabledAsync();
-        Assert.That(await TextAsync(Page), Does.Not.Match(Placeholder));
-        await ShotAsync();
-    }
 }

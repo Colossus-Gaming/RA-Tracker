@@ -94,19 +94,16 @@ jobs:
 
   cross-platform:
     # RATracker.Core, the OBS Browser Source host (RATracker.Overlays) and the desktop app
-    # (RATracker.App, Avalonia) are plain net8.0. This runs their tests on macOS and Linux, proves the
-    # host publishes and starts there, and hands testers a build. tar keeps the executable bit, which
-    # a plain artifact upload drops.
+    # (RATracker.App, Avalonia) are plain net8.0. This runs their tests on macOS and Linux and proves
+    # the desktop app publishes there.
     strategy:
       fail-fast: false
       matrix:
         include:
           - os: macos-latest
             rids: osx-arm64 osx-x64
-            artifact: RATracker.Overlays-macos
           - os: ubuntu-latest
             rids: linux-x64
-            artifact: RATracker.Overlays-linux
     runs-on: ${{ matrix.os }}
 
     steps:
@@ -179,30 +176,13 @@ jobs:
             RATracker.App.Tests/bin/Release/net8.0/screenshots/
           if-no-files-found: ignore
 
-      - name: Publish
+      # The release's preview of the desktop app, published here so a release finds no surprise. The
+      # overlay pages must be beside the executable, where the host looks for them.
+      - name: Publish the desktop app
         run: |
           for rid in ${{ matrix.rids }}; do
-            dotnet publish RATracker.Overlays/RATracker.Overlays.csproj -c Release -r $rid --self-contained -o out/$rid
-            tar -czf RATracker.Overlays-$rid.tar.gz -C out/$rid .
-            # The release's preview of the desktop app, published here so a release finds no surprise.
             dotnet publish RATracker.App/RATracker.App.csproj -c Release -r $rid --self-contained -o app/$rid
+            for page in RATracker.Overlays/wwwroot/*; do
+              test -f "app/$rid/wwwroot/$(basename "$page")" || { echo "Not in the $rid build: $page"; exit 1; }
+            done
           done
-
-      # Started from another folder, as Finder would, so the pages must be found beside the
-      # executable. Every page in wwwroot must be served.
-      - name: Smoke test
-        run: |
-          rid=$(echo ${{ matrix.rids }} | cut -d' ' -f1)
-          cd "$RUNNER_TEMP"
-          "$GITHUB_WORKSPACE/out/$rid/RATracker.Overlays" &
-          pid=$!
-          for i in $(seq 1 30); do curl -sf http://localhost:4747/status && break; sleep 1; done
-          for page in "$GITHUB_WORKSPACE"/RATracker.Overlays/wwwroot/*.html; do
-            curl -sf "http://localhost:4747/$(basename "$page")" > /dev/null || { echo "Not served: $page"; exit 1; }
-          done
-          kill $pid
-
-      - uses: actions/upload-artifact@v7
-        with:
-          name: ${{ matrix.artifact }}
-          path: RATracker.Overlays-*.tar.gz

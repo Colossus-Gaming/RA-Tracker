@@ -24,7 +24,7 @@ namespace RATracker.Tests.OverlayTests;
 [TestFixture, Explicit("Needs an OBS to add a scene to"), Category("Obs"), NonParallelizable]
 public class ObsBrowserSourceTests
 {
-    // Each page at its OBS size from index.html, and whether it shows an image.
+    // Each page at its OBS size (as the desktop app lists them), and whether it shows an image.
     private static readonly (string Page, int Width, int Height, bool ShowsImage)[] Pages =
     {
         ("alerts", 800, 200, true),

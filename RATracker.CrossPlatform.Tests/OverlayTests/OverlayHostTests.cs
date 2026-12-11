@@ -1,9 +1,5 @@
 using System.Net;
 using System.Net.Http.Json;
-using Microsoft.AspNetCore.Mvc.Testing;
-using Microsoft.AspNetCore.TestHost;
-using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Hosting;
 using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
@@ -14,35 +10,30 @@ using RATracker.WPF.Models;
 namespace RATracker.Tests.OverlayTests;
 
 /// <summary>
-/// The cross-platform overlay host, run in-process. Its background tracker is removed, so these tests
-/// never read real credentials or settings and never call RetroAchievements.
+/// The cross-platform overlay host on a loopback port. Its tracker is stopped before the host starts, as the
+/// desktop app's is, so these tests never call RetroAchievements.
 /// </summary>
 [TestFixture]
 public class OverlayHostTests
 {
-    private WebApplicationFactory<Program> _factory = null!;
+    private LiveHost _host = null!;
     private HttpClient _client = null!;
 
     [SetUp]
-    public void SetUp()
+    public async Task SetUp()
     {
-        _factory = new WebApplicationFactory<Program>().WithWebHostBuilder(b => b.ConfigureTestServices(services =>
-        {
-            ServiceDescriptor tracker = services.Single(d => d.ServiceType == typeof(IHostedService)
-                && d.ImplementationFactory?.Method.DeclaringType?.Assembly == typeof(Tracker).Assembly);
-            services.Remove(tracker);
-        }));
-        _client = _factory.CreateClient();
+        _host = await LiveHost.StartAsync(track: false);
+        _client = new HttpClient { BaseAddress = _host.Address };
     }
 
     [TearDown]
-    public void TearDown()
+    public async Task TearDown()
     {
         _client.Dispose();
-        _factory.Dispose();
+        await _host.DisposeAsync();
     }
 
-    private OverlayHub Hub => _factory.Services.GetRequiredService<OverlayHub>();
+    private OverlayHub Hub => _host.Hub;
 
     private static async Task<string> NextEvent(StreamReader reader, string type)
     {
@@ -83,7 +74,7 @@ public class OverlayHostTests
         string unlock = await NextEvent(reader, "unlock");
         Assert.That(unlock, Does.Contain("\"points\":25").And.Contain("\"set\":\"Bonus\""));
 
-        Assert.That((await _client.PostAsync("/test/mastery", null)).StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        Hub.PublishTestMastery();
         Assert.That(await NextEvent(reader, "mastery"), Does.Contain("\"title\":\"Test Game\""), "the test alert uses the current game");
     }
 
@@ -99,35 +90,12 @@ public class OverlayHostTests
     }
 
     [Test]
-    public async Task APostFromAnotherWebsite_IsRefused()
-    {
-        HttpRequestMessage foreign = new HttpRequestMessage(HttpMethod.Post, "/test/unlock");
-        foreign.Headers.Add("Origin", "https://example.com");
-        Assert.That((await _client.SendAsync(foreign)).StatusCode, Is.EqualTo(HttpStatusCode.Forbidden));
-
-        HttpRequestMessage own = new HttpRequestMessage(HttpMethod.Post, "/test/unlock");
-        own.Headers.Add("Origin", _client.BaseAddress!.GetLeftPart(UriPartial.Authority));
-        Assert.That((await _client.SendAsync(own)).StatusCode, Is.EqualTo(HttpStatusCode.OK));
-    }
-
-    [Test]
     public async Task ARequestForAnotherHostName_IsRefused()
     {
-        HttpRequestMessage rebound = new HttpRequestMessage(HttpMethod.Get, "/status");
+        HttpRequestMessage rebound = new HttpRequestMessage(HttpMethod.Get, "/alerts.html");
         rebound.Headers.Host = "attacker.example";
 
         Assert.That((await _client.SendAsync(rebound)).StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
-    }
-
-    [Test]
-    public async Task Settings_AcceptOnlyJson_WithBothFields()
-    {
-        FormUrlEncodedContent form = new FormUrlEncodedContent(new Dictionary<string, string> { ["username"] = "TestUser", ["apiKey"] = "test-api-key" });
-        Assert.That((await _client.PostAsync("/settings", form)).StatusCode, Is.EqualTo(HttpStatusCode.UnsupportedMediaType),
-            "a cross-site form post can't change the account");
-
-        HttpResponseMessage missingKey = await _client.PostAsJsonAsync("/settings", new { username = "TestUser", apiKey = " " });
-        Assert.That(missingKey.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
     }
 
     private static UserGameProgress GameWith(params Achievement[] achievements)
@@ -163,10 +131,10 @@ public class OverlayHostTests
         using StreamReader reader = new StreamReader(await events.Content.ReadAsStreamAsync());
         Assert.That(await NextEvent(reader, "focus"), Does.Contain("\"id\":2"));
 
-        Assert.That((await _client.PostAsync("/focus/3", null)).StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        Assert.That(Hub.SetFocus(3), Is.True);
         Assert.That(await NextEvent(reader, "focus"), Does.Contain("\"id\":3"));
 
-        Assert.That((await _client.PostAsync("/focus/1", null)).StatusCode, Is.EqualTo(HttpStatusCode.NotFound), "an unlocked achievement can't be focused");
+        Assert.That(Hub.SetFocus(1), Is.False, "an unlocked achievement can't be focused");
         Assert.That(Hub.Focus?.Id, Is.EqualTo(3));
     }
 
@@ -189,7 +157,7 @@ public class OverlayHostTests
     [Test]
     public async Task TheOverlayPages_AreServed()
     {
-        foreach (string page in new[] { "/", "/alerts.html", "/progress.html", "/focus.html", "/achievements.html", "/recent.html", "/user.html", "/media.html", "/overlay.js", "/overlay.css" })
+        foreach (string page in new[] { "/alerts.html", "/progress.html", "/focus.html", "/achievements.html", "/recent.html", "/user.html", "/media.html", "/overlay.js", "/overlay.css" })
         {
             Assert.That((await _client.GetAsync(page)).StatusCode, Is.EqualTo(HttpStatusCode.OK), page);
         }
@@ -402,12 +370,12 @@ public class OverlayHostTests
         using HttpResponseMessage events = await _client.GetAsync("/events", HttpCompletionOption.ResponseHeadersRead);
         using StreamReader reader = new(await events.Content.ReadAsStreamAsync());
 
-        Assert.That((await _client.PostAsync("/test/subset-unlock", null)).StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        Hub.PublishTestSubsetUnlock();
         JsonElement unlock = JsonDocument.Parse(await NextEvent(reader, "unlock")).RootElement;
         Assert.That((unlock.GetProperty("set").GetString(), unlock.GetProperty("setType").GetString()), Is.EqualTo(("Bonus", "Bonus")));
 
         // No game yet: a sample Bonus set.
-        Assert.That((await _client.PostAsync("/test/subset-mastery", null)).StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        Hub.PublishTestSubsetMastery();
         JsonElement sample = JsonDocument.Parse(await NextEvent(reader, "mastery")).RootElement;
         Assert.That((sample.GetProperty("set").GetString(), sample.GetProperty("setType").GetString()), Is.EqualTo(("Bonus", "Bonus")));
 
@@ -419,7 +387,7 @@ public class OverlayHostTests
         game.AchievementSets.Add(new AchievementSetProgress { SetId = 10, SetName = "Core", SetType = AchievementSetType.Core, TotalAchievements = 1 });
         game.AchievementSets.Add(new AchievementSetProgress { SetId = 11, SetName = "Speedrun Showcase", SetType = AchievementSetType.Challenge, TotalAchievements = 2 });
         Hub.PublishGame(game);
-        await _client.PostAsync("/test/subset-mastery", null);
+        Hub.PublishTestSubsetMastery();
         JsonElement mastery = JsonDocument.Parse(await NextEvent(reader, "mastery")).RootElement;
         Assert.Multiple(() =>
         {
@@ -429,7 +397,7 @@ public class OverlayHostTests
         });
 
         // A real mastery is the core set's.
-        await _client.PostAsync("/test/mastery", null);
+        Hub.PublishTestMastery();
         JsonElement core = JsonDocument.Parse(await NextEvent(reader, "mastery")).RootElement;
         Assert.That((core.GetProperty("set").ValueKind, core.GetProperty("setType").GetString()), Is.EqualTo((JsonValueKind.Null, "Core")));
     }

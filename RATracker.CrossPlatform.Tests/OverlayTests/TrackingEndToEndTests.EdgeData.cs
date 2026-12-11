@@ -1,6 +1,4 @@
 using System.Diagnostics;
-using System.Net;
-using System.Net.Http.Json;
 using System.Text.Json;
 using RATracker.Tests.Support;
 
@@ -75,12 +73,11 @@ public partial class TrackingEndToEndTests
         _ra.AddGame(1, "Core Game", 2);
         await using LiveHost host = await StartAsync();
         await using EventStream events = await EventStream.OpenAsync(host.Address);
-        using HttpClient http = new() { BaseAddress = host.Address };
 
         JsonElement user = await events.Next("user");
         Assert.That((Str(user, "name"), Int(user, "rank"), Int(user, "points")), Is.EqualTo((FakeRa.UserName, 0, _ra.Points)));
 
-        Assert.That((await http.PostAsJsonAsync("labels", new { enabled = true })).StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        host.Hub.EnableLabels(true);
 
         Assert.That(ReadLabel(Path.Combine(Labels, "user-info", "rank.txt")), Is.EqualTo("No Rank"));
         Assert.That(ReadLabel(Path.Combine(Labels, "user-info", "points.txt")), Is.EqualTo(_ra.Points.ToString()));
@@ -94,7 +91,6 @@ public partial class TrackingEndToEndTests
         if (Directory.Exists(Labels)) Directory.Delete(Labels, recursive: true); // only this run's labels
         await using LiveHost host = await StartAsync();
         await using EventStream events = await EventStream.OpenAsync(host.Address);
-        using HttpClient http = new() { BaseAddress = host.Address };
 
         JsonElement game = await events.Next("game");
         Assert.Multiple(() =>
@@ -105,7 +101,7 @@ public partial class TrackingEndToEndTests
             Assert.That(Cards(game), Is.Empty);
         });
         Assert.That(FocusId(await events.Next("focus")), Is.Null, "nothing to focus");
-        Assert.That((await http.PostAsJsonAsync("labels", new { enabled = true })).StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        host.Hub.EnableLabels(true);
         await events.Next("game", what: "the next poll");
 
         Assert.Multiple(() =>
