@@ -2,6 +2,15 @@
 
 A guide for setting the tracker up and getting it into OBS. No command line needed.
 
+There are two apps:
+
+- **The Windows app**, from the installer (`RATracker-Setup-<version>.exe`). It updates itself, and its
+  overlays are windows that OBS captures. Sections 1–8.
+- **The new app (preview)** for Windows, macOS and Linux, which will replace the Windows app. Its overlays
+  are web pages for OBS Browser sources. It doesn't update itself yet. [Section 9](#9-the-new-app-preview-windows-macos-and-linux).
+
+Both apps use the same settings, including your username and key. Close one before you open the other.
+
 ---
 
 ## 1. Install
@@ -179,3 +188,180 @@ Crash details are written to:
 Paste that path into the Explorer address bar. Send the newest file in there.
 
 For a failed **install**, the report is on your Desktop instead — see section 1.
+
+---
+
+## 9. The new app (preview): Windows, macOS and Linux
+
+The new app will replace the Windows app on every platform. It shows the overlays as web pages in OBS
+**Browser** sources, so there are no overlay windows to capture or place, and the same setup works on all
+three systems.
+
+It's a preview. It isn't signed, so your system warns you the first time you open it. It doesn't update
+itself yet, so download it again from the next release.
+
+### Install
+
+Download the file for your computer from the
+[latest release](https://github.com/Colossus-Gaming/RA-Tracker/releases/latest):
+
+| Your computer | The file ending in |
+|---|---|
+| Windows | `win-x64.zip` |
+| Mac with Apple silicon (M1 or later) | `osx-arm64.tar.gz` |
+| Mac with an Intel processor | `osx-x64.tar.gz` |
+| Linux, 64-bit PC | `linux-x64.tar.gz` |
+
+- **Windows:** unzip it and run `RATracker.App.exe`. If Windows says it protected your PC, click **More
+  info → Run anyway**.
+- **macOS:** double-click the download to unpack it.
+  1. In Terminal, type `xattr -dr com.apple.quarantine ` with the space at the end.
+  2. Drag the unpacked folder onto the Terminal window and press Return. This lets macOS open an app that
+     isn't signed.
+  3. Drag `RATracker.App` from the folder onto the Terminal window and press Return. Keep Terminal open
+     while you use the app.
+- **Linux:** unpack it and run `./RATracker.App` on a desktop. It needs the X11 libraries `libice6` and
+  `libsm6`, which desktops have.
+
+### Sign in and start
+
+Type your username and Web API key (see section 2) and press **Start**. **Stop** stops polling.
+
+No key at hand? Press **Sign in**, and the RetroAchievements sign-in page opens in the app's own window.
+Sign in there; your password manager works as it does on the site. The app reads your username and Web API
+key from your settings page, fills both boxes, saves them, and closes the window. Then press **Start**.
+
+- The app never sees your password, and the window keeps no cookies.
+- Closing the window cancels the sign-in.
+- **Sign in** needs the system's web view: WebView2 on Windows, WKWebView on macOS, and WebKitGTK or WPE
+  WebKit on Linux. Without one there is no **Sign in** button. Paste your key instead: **Find your key**
+  opens the page on the site that shows it.
+
+Your key is saved encrypted:
+
+- on Windows, with Windows' own data protection;
+- on macOS, with a key kept in the Keychain;
+- on Linux, with a key kept in the keyring (GNOME Keyring or KWallet).
+
+On a Linux desktop without a keyring, the app keeps that key in a file that only you can read instead.
+
+If the app shows the wrong game, or none, see section 4. It applies to this app too.
+
+### The dashboard
+
+The dashboard shows:
+
+- your profile;
+- the game, with a set picker for games that have subsets;
+- the chosen set's achievements;
+- the focus: the achievement the Focus overlay shows.
+
+To pick the focus, click a locked achievement, or browse with **Prev** and **Next** and press **Set Focus**.
+When the focused achievement is unlocked, the focus moves on by itself; General Settings say where to.
+
+**View Guide** shows the game's page on the site in a window of its own (only where Sign in works).
+**Open in browser** opens it in your browser.
+
+### Adding the overlays to OBS
+
+The dashboard lists each overlay's URL with a **Copy** button. For each overlay you want on stream:
+
+1. In OBS: **Sources → + → Browser**.
+2. Paste the URL, and set the width and height from the table below.
+3. Leave the custom CSS as it is. The pages are already transparent.
+
+The app serves the pages only while it runs, at <http://localhost:4747>, and only to this computer. If
+another program already uses that port, the status line says so.
+
+### Overlay Settings
+
+The **Overlay Settings** tab has a page for each overlay:
+
+- sizes as sliders;
+- the parts to show or hide;
+- the time zone for Recent Unlocks;
+- **Reset**, to go back to the defaults.
+
+Every change is saved and reaches the pages open in OBS straight away. Each page also shows:
+
+- the overlay's URL, with **Copy**;
+- the suggested Browser source size;
+- **Open preview**, which opens the page in your browser with sample data. The live page in OBS never shows
+  samples.
+
+The Achievement List shows the set you picked on the dashboard.
+
+#### Options in the URL
+
+Each URL also takes options after a `?`, joined with `&`. For example,
+`http://localhost:4747/focus.html?hide=description&titleSize=30` hides the description and sets the title size.
+Colours are hex without the `#`. An option in the URL wins over the setting, so one overlay can look
+different in two scenes. Defaults are in brackets.
+
+| Overlay | URL | OBS size | Options |
+|---|---|---|---|
+| Alerts | `/alerts.html` | 800 × 200 | `seconds` on screen (7); `unlocks=0` or `masteries=0` shows none of them; `left` (20), `top` (20), `width` (500), `height` (0 = fit), `padding` (15), `radius` (10), `spacing` (15), `badgeSize` (96), `badgeRadius` (5); `badge`: left, right, top, bottom or hidden (left). Custom videos are set in the app. |
+| Game Progress | `/progress.html` | 600 × 280 | `achievements=0`, `points=0`, `truePoints=0`, `ratio=0` or `completed=0` hides a row; `labelSize` (18), `valueSize` (24) |
+| Focus | `/focus.html` | 1400 × 350 | `hide`: any of `badge,title,line,points,description`. These sizes are in px of a 700 × 175 banner: `titleSize` (26), `pointsSize` (36), `descriptionSize` (16), `badgeSize` (140), `badgeRadius` (5), `radius` (8), `margin` (5), `spacing` (15), `lineHeight` (4), `lineMargin` (8). |
+| Achievement List | `/achievements.html` | 640 × 488 | `size`: badge px (64); `spacing` (4); `order=display` keeps the site's order; `set`: a set's name or type (core); `scroll`: seconds per page (0 = still) |
+| Recent Unlocks | `/recent.html` | 450 × 500 | `count` (5), `scale` (1), `color` (ffffff), `accent` (ffd700), `bg` (323232c8), `border=0`; `badgeSize` (64), `spacing` (10), `titleSize` (16), `dateSize` (12), `pointsSize` (18); `timeZone` for dates, such as `Europe/Berlin` (the browser's) |
+| User Info | `/user.html` | 400 × 200 | `rank=0`, `points=0`, `truePoints=0` or `ratio=0` hides a row; `labelSize` (18), `valueSize` (24) |
+| Related Media | `/media.html` | 640 × 480 | `image`: boxArt, title, ingame or icon (boxArt); `radius` (8), `imageRadius` (5) |
+| Game Info | `/gameinfo.html` | 500 × 320 | `badge=0`, `title=0`, `console=0`, `developer=0`, `publisher=0`, `genre=0` or `released=0` hides a part; `badgeSize` (96), `labelSize` (16), `valueSize` (18), `titleSize` (22) |
+
+### Alerts
+
+The **Alerts** page in Overlay Settings switches unlock and mastery alerts on or off. It also shapes the
+alert panel: its size, padding, corners, where the badge sits, the spacing, and its place in the OBS source.
+**Reset** puts the panel's shape back to the defaults.
+
+Its test buttons send an unlock, a mastery, a subset unlock and a subset mastery. Subset alerts show in the
+set's colours.
+
+**Your own video.** Each kind of alert can play your own video behind the panel: a WebM (transparent ones
+work) or an MP4.
+
+- The panel comes in and goes out at the **In** and **Out** times you set: points on the video's timeline,
+  as in the Windows app (section 6).
+- Without a video, or if the video can't play, the panel slides in and out on its own.
+- A video plays muted unless you raise its **Volume**. To mix its sound in OBS, tick **Control audio via
+  OBS** on the Browser source.
+
+**Edit layout** opens the alerts page in your browser, with a sample alert pinned and your video looping:
+
+- drag the panel or the video to move it;
+- scroll on the video to scale it;
+- a readout gives the OBS source size the layout needs.
+
+Every move is saved and reaches OBS at once.
+
+### General Settings
+
+- **Language:** English, Deutsch, Português, Español, Français, Italiano, Nederlands, Polski, or the
+  system's. The dashboard switches at once.
+- **Start tracking when the app opens**, if a username and key are saved.
+- Where the focus goes when the focused achievement is unlocked: the next, first, previous or last locked
+  achievement.
+- **API request logging** into `diag-*.log` files, with a button that opens their folder.
+- **Test V2 connection.**
+- The update choices. They are saved for when the app updates itself.
+
+### Stream labels
+
+Switch on stream labels on the dashboard, and the app writes what the overlays show into text files for OBS
+**Text** sources ("Read from file"):
+
+- the focus;
+- the last alert;
+- the game;
+- your profile;
+- your last five unlocks.
+
+They are in the `stream-labels` folder inside the settings folder (below), and the dashboard shows where.
+**Stop** empties them.
+
+### Where its files are
+
+Settings, crash logs and stream-label files are in `%APPDATA%\RATracker` on Windows, and in
+`~/.config/RATracker` on macOS and Linux. If something went wrong, send the newest file in the `logs`
+folder there, or [open an issue](https://github.com/Colossus-Gaming/RA-Tracker/issues).

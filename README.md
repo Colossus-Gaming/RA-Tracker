@@ -1,203 +1,188 @@
 # RA Tracker Layout Manager
 
-RetroAchievements overlay tracker for streamers, built on WPF (.NET 8).
-
 If the tracker helps your streams, you can support its development on [Ko-fi](https://ko-fi.com/lamarrhodes).
+
+A RetroAchievements tracker for streamers. It follows the game you're playing and shows your progress,
+unlocks and masteries on stream through OBS overlays.
 
 ## Install
 
+### Windows
+
 1. Download **`RATracker-Setup-<version>.exe`** from the [latest release](https://github.com/Colossus-Gaming/RA-Tracker/releases/latest).
-2. Double-click it and follow the wizard — it will ask where you want the app installed.
+2. Double-click it and follow the wizard. It asks where you want the app installed.
 
-That's the whole install. There is nothing else to set up — the .NET runtime is bundled inside the
-installer, so you do not need the .NET SDK, Visual Studio, or any command line. Setup adds a Desktop
-icon and a Start Menu entry.
+That's the whole install. The .NET runtime is bundled inside the installer, so you don't need the .NET SDK,
+Visual Studio or a command line. Setup adds a Desktop icon and a Start Menu entry.
 
-Windows may show a **"Windows protected your PC"** prompt, because the build is not code-signed yet.
-Choose **More info → Run anyway**.
+Windows may show a **"Windows protected your PC"** prompt, because the build isn't code-signed yet. Choose
+**More info → Run anyway**.
 
-### Where it installs
+**Where it installs.** The wizard suggests `%LOCALAPPDATA%\ColossusGaming.RATracker`. You can choose
+anywhere your Windows account can write to, another drive included. The wizard refuses folders that need
+administrator rights, such as `C:\Program Files`. The app updates itself without asking for administrator
+rights, so in such a folder the install would work but every later update would quietly fail.
 
-The wizard defaults to `%LOCALAPPDATA%\ColossusGaming.RATracker`, and you can browse to anywhere your
-Windows account can write to — another drive works fine.
-
-Locations that need administrator rights, such as `C:\Program Files`, are rejected on purpose. The
-app updates itself silently without elevation, so installing somewhere it cannot write would appear
-to work and then quietly break every future update.
-
-To script an unattended install, the wizard accepts the usual Inno Setup switches:
+**Unattended install.** The installer accepts the usual Inno Setup switches:
 
 ```powershell
-.\RATracker-Setup-1.9.1.exe /VERYSILENT /DIR="D:\Apps\RATracker"
+.\RATracker-Setup-<version>.exe /VERYSILENT /DIR="D:\Apps\RATracker"
 ```
 
-### Updates
+**Updates.** The app updates itself. It checks the latest release on startup, downloads any update in the
+background, and installs it the next time you close the app, so an update never restarts the app
+mid-stream. When an update is waiting, a note shows in the header.
 
-The app updates itself. It checks the latest release on startup, downloads anything new in the
-background, and installs it the next time you close the app — so an update can never restart you
-mid-stream. When one is waiting you will see a note in the header.
+### The new app (preview): Windows, macOS and Linux
 
-## Using it
+Each release also carries a preview of the app that will replace the Windows app on every platform. It
+shows the overlays as pages for OBS **Browser** sources, so the same setup works on all three systems.
+Download the file for your computer from the
+[latest release](https://github.com/Colossus-Gaming/RA-Tracker/releases/latest):
 
-See the [User Guide](docs/USER_GUIDE.md) for setup, positioning overlays in OBS, testing alerts, and
-using your own alert videos.
+| Your computer | The file ending in |
+|---|---|
+| Windows | `win-x64.zip` |
+| Mac with Apple silicon (M1 or later) | `osx-arm64.tar.gz` |
+| Mac with an Intel processor | `osx-x64.tar.gz` |
+| Linux, 64-bit PC | `linux-x64.tar.gz` |
 
-## Credentials
+Unpack it and run `RATracker.App`. It isn't signed, so your system warns the first time; the
+[User Guide](docs/USER_GUIDE.md#install) explains how to open it on each system. It doesn't update itself
+yet: download it again from the next release.
 
-Enter your username, Web API key, and password in the app, or supply them via environment variables (handy for repeated v2 testing). When set, env vars override the saved settings and are never written to disk:
+It uses the Windows app's settings, including your username and key, so close one app before opening the
+other.
 
-```powershell
-$env:RA_USERNAME = "your-username"
-$env:RA_API_KEY  = "your-web-api-key"   # RetroAchievements control panel -> Keys
-$env:RA_PASSWORD = "your-password"      # used for the behind-the-scenes session login (v2 / Cloudflare)
-```
+## Usage
 
-## Subset Tracking
+1. Find your **Web API key** on the site's
+   [settings page](https://retroachievements.org/settings?tab=applications). It isn't your password. In
+   the new app, **Sign in** can fetch your username and key for you instead.
+2. Enter your username and key, and press **Start**.
+3. Play a game in an emulator signed in to RetroAchievements. The tracker follows the game your account
+   played most recently, so it can take a few seconds to catch up.
+4. Add the overlays to OBS:
+   - **Windows app:** open them from **Overlay Windows** on the dashboard, and add each one in OBS as a
+     **Window Capture**.
+   - **New app:** copy each overlay's URL from the dashboard into an OBS **Browser** source.
+5. Send a test alert from the alert settings to check it shows on stream.
 
-Multi-set games (Core / Bonus / Specialty / Exclusive) are tracked per set: achievements are tagged with their set membership on the v2 path and grouped into per-set lists. The public v1 API has no subset model, so on V1 fallback a game shows a single Core set. See [docs/guides/v2-status.md](docs/guides/v2-status.md) for the current API reality.
+The [User Guide](docs/USER_GUIDE.md) covers the rest for both apps:
+
+- placing the overlays and changing how they look;
+- alert videos and the layout editor;
+- the language and other settings;
+- stream labels;
+- what to do when something goes wrong.
 
 ## Development
 
-Only needed if you are working on the app itself — users should install from the release above.
+This section is only for working on the app itself. To use the app, install it from a release (see
+Install above).
 
-Prerequisites: Windows and the .NET 8 SDK.
+**Prerequisites:** the .NET 8 SDK. The WPF app and its tests need Windows. Everything else builds and runs
+on macOS and Linux too: there, build the projects rather than the solution.
 
 ```powershell
 dotnet restore
 dotnet build
-dotnet test "Retro Achievement Tracker.Tests/Retro Achievement Tracker.Tests.csproj"
-dotnet run --project "Retro Achievement Tracker.WPF/Retro Achievement Tracker.WPF.csproj"
+dotnet run --project "Retro Achievement Tracker.WPF/Retro Achievement Tracker.WPF.csproj"   # the Windows app
+dotnet run --project RATracker.App                                                          # the new app
+dotnet run --project RATracker.App -- --urls http://localhost:5000                          # ... with the overlay pages on another port
+dotnet test RATracker.CrossPlatform.Tests
+dotnet test RATracker.App.Tests
+dotnet test "Retro Achievement Tracker.Tests/Retro Achievement Tracker.Tests.csproj" --filter "TestCategory!=Integration"
 ```
 
-Avalonia (the cross-platform app below) sends anonymous telemetry from its build tasks on every build unless
-the `AVALONIA_TELEMETRY_OPTOUT` environment variable is `1`. CI sets it; set it yourself to opt out of it on
-your machine. Opting out does not need an Avalonia license: this unlicensed build may opt out too.
+The WPF tests in the `Integration` category start the Windows app with your own settings
+(`%APPDATA%\RATracker`), and it polls RetroAchievements with your saved key. The filter above leaves them
+out.
+
+Avalonia, which the new app uses, sends anonymous telemetry from its build tasks on every build unless the
+`AVALONIA_TELEMETRY_OPTOUT` environment variable is `1`. CI sets it; set it yourself to opt out on your
+machine. You don't need an Avalonia license to opt out.
+
+### Credentials from the environment
+
+Both apps can take the username and key from environment variables, which is handy for repeated testing.
+When set, they override the saved settings and are never written to disk:
+
+```powershell
+$env:RA_USERNAME = "your-username"
+$env:RA_API_KEY  = "your-web-api-key"   # RetroAchievements settings -> Applications
+$env:RA_PASSWORD = "your-password"      # the Windows app only: its behind-the-scenes sign-in (v2 / Cloudflare)
+```
 
 ### Tests
 
-- `Retro Achievement Tracker.Tests`: the WPF view models and converters (Windows only).
+- `Retro Achievement Tracker.Tests`: the WPF view models and converters, and the Windows app driven
+  through UI Automation (Windows only).
 - `RATracker.CrossPlatform.Tests`: everything else, run by CI on Windows, macOS and Linux:
-  - the core, the API clients, the credential protectors (DPAPI, macOS Keychain, Linux Secret Service,
-    key file) and the stream-label files;
-  - the OBS Browser Source app end to end against a fake RetroAchievements (WireMock.Net,
-    `Support/FakeRa.cs`): polling, unlocks, refocus, mastery, game switches, subsets, a refused key;
-  - every overlay page and the control page in headless Chromium (Playwright). Install the browser once
-    after a build with `pwsh RATracker.CrossPlatform.Tests/bin/Debug/net8.0/playwright.ps1 install chromium`.
-    Without it those tests are skipped locally; CI sets `RATRACKER_EXPECT_BROWSER=1`, which fails them instead.
-    Screenshots land in `bin/Debug/net8.0/playwright/` (CI uploads them as `page-screenshots-<OS>`).
-- `RATracker.App.Tests`: the desktop app (below), also on all three OSes. Its view model, and its real window
-  rendered headless (Avalonia.Headless, no display needed) and driven with the mouse and keyboard against the
-  fake RetroAchievements and an in-process overlay host. Pictures come from a loopback server. Renders of the
-  window land in `bin/Debug/net8.0/screenshots/`.
-- An OBS check runs only on demand: point `RAT_OBS_URL` (and `RAT_OBS_PASSWORD`) at an obs-websocket 5
-  server that may get a scene added, then `dotnet test RATracker.CrossPlatform.Tests --filter Category=Obs`.
-  It loads each page as a Browser source over a green backdrop and checks it is drawn and see-through. It
-  skips an OBS that is streaming or recording, but use a separate OBS rather than the one you stream with.
-- The tests never touch your settings or RetroAchievements: they set `RATRACKER_DATA_DIR` (a temporary data
-  folder), `RATRACKER_RA_SERVER` (the fake) and `RATRACKER_POLL_SECONDS` (a 1-second poll).
+  - the core, the API clients, the credential protectors (DPAPI, macOS Keychain, Linux Secret Service, key
+    file) and the stream-label files;
+  - the overlay host end to end against a fake RetroAchievements (WireMock.Net, `Support/FakeRa.cs`):
+    polling, unlocks, refocus, mastery, game switches, subsets, a refused key;
+  - every overlay page in headless Chromium (Playwright). After a build, install the browser once with
+    `pwsh RATracker.CrossPlatform.Tests/bin/Debug/net8.0/playwright.ps1 install chromium`. Without it these
+    tests are skipped locally. CI sets `RATRACKER_EXPECT_BROWSER=1`, which makes them fail instead.
+    Screenshots land in `bin/Debug/net8.0/playwright/`, and CI uploads them as `page-screenshots-<OS>`.
+- `RATracker.App.Tests`: the new app, also on all three systems. These test its view model and its real
+  window, rendered headless (Avalonia.Headless, no display needed). The window is driven with the mouse and
+  keyboard against the fake RetroAchievements and an in-process overlay host, with pictures from a loopback
+  server. Renders of the window land in `bin/Debug/net8.0/screenshots/`.
+- An OBS check runs only on demand. Point `RAT_OBS_URL` (and `RAT_OBS_PASSWORD`) at an obs-websocket 5
+  server that may get a scene added, then run `dotnet test RATracker.CrossPlatform.Tests --filter
+  Category=Obs`. It loads each page as a Browser source over a green backdrop and checks that it is drawn
+  and see-through. It skips an OBS that is streaming or recording. Even so, use a separate OBS, not the one
+  you stream with.
+- The cross-platform and app tests never touch your settings or RetroAchievements. They set
+  `RATRACKER_DATA_DIR` (a temporary data folder), `RATRACKER_RA_SERVER` (the fake) and
+  `RATRACKER_POLL_SECONDS` (a 1-second poll).
 
-Releases are produced by [`.github/workflows/release.yml`](.github/workflows/release.yml) when a
-`v*` tag is pushed on `main`: it publishes a self-contained build, packages it with Velopack, and
-uploads the installer, then adds the desktop app's preview builds for Windows, macOS and Linux. Developer tooling (the `--probe-*` commands, file logging, the debug game
-pin) compiles only in Debug builds, so a Release build never carries it.
+### Releases
 
-## Mac and Linux (preview): OBS Browser Sources
+[`.github/workflows/release.yml`](.github/workflows/release.yml) produces a release when a `v*` tag is
+pushed on `main`:
 
-`RATracker.Overlays` runs the same tracking on macOS, Linux or Windows and serves each overlay as a web
-page for an OBS **Browser** source, so no overlay windows or window capture are involved. The pages are
-transparent, and OBS shows them the same on every platform.
+- It publishes a self-contained build of the Windows app, packages it with Velopack, and uploads the
+  installer.
+- It adds the new app's preview builds for Windows, macOS and Linux.
+- Upgrade notes come from `docs/release-notes/after-<previous tag>.md` and go above GitHub's generated
+  notes.
 
-1. Start it: `dotnet run --project RATracker.Overlays` from a clone, or run `RATracker.Overlays` from a
-   build (CI publishes Apple Silicon and Intel builds as the `RATracker.Overlays-macos` artifact, and a
-   64-bit Linux build as `RATracker.Overlays-linux`).
-2. Open <http://localhost:4747>, enter your username and Web API key, and copy the overlay URLs into
-   Browser sources. The page also has Test unlock and Test mastery buttons.
+Developer tooling (the `--probe-*` commands, file logging, the debug game pin) compiles only in Debug
+builds, so a Release build never carries it.
 
-It listens on this computer only (`--urls http://localhost:5000` picks another port). The WPF app's seven
-overlays are there, plus Game Info: Alerts, Game Progress, Focus (pick the achievement on the page), Achievement
-List, Recent Unlocks, User Info, Related Media and Game Info; the page lists each one's OBS size and URL
-options. It sends the overlay settings saved by the desktop app below to the pages; an option in a page's URL
-wins over the saved one.
+### RetroAchievements API and subsets
 
-The API key is saved encrypted, with the key kept in the macOS Keychain or
-the Linux keyring (GNOME Keyring or KWallet). On a Linux desktop without a keyring it falls back to a
-key file only you can read; the `RA_USERNAME` and `RA_API_KEY` environment variables avoid saving the
-key at all.
+The apps use RetroAchievements' v2 API where they can, and the public v1 API for the rest and as a
+fallback. Multi-set games (Core, Bonus, Specialty, Exclusive) are tracked per set:
 
-Settings, crash logs and stream-label text files live in `%APPDATA%\RATracker` on Windows and
-`~/.config/RATracker` on macOS and Linux.
+- On the v2 path, each achievement is tagged with its set, and each set gets its own list.
+- v1 has no subsets, so on the v1 fallback a game shows a single Core set.
 
-## Desktop app (preview): Windows, macOS and Linux
+See [docs/guides/v2-status.md](docs/guides/v2-status.md) for the current state of the API.
 
-`RATracker.App` is the start of the Avalonia app that will replace the WPF one on every platform. It runs the
-OBS Browser Source host above inside its own process, so the dashboard and the overlays share one tracker:
-what you do on the dashboard (Set Focus, picking a set, the test alerts) shows in OBS.
+### Repository layout
 
-Each [release](https://github.com/Colossus-Gaming/RA-Tracker/releases/latest) carries a build of it for Windows
-(`win-x64.zip`), Macs with Apple silicon (`osx-arm64.tar.gz`) or Intel (`osx-x64.tar.gz`) and Linux
-(`linux-x64.tar.gz`): unpack it and run `RATracker.App`. The builds aren't signed and don't update themselves;
-the release notes say how to get past the first-start warning on each system. From a clone:
+- `Retro Achievement Tracker.WPF/`: the Windows app (WPF).
+- `RATracker.App/`: the new cross-platform app (Avalonia). It runs the overlay host inside its own process.
+- `RATracker.Overlays/`: the overlay pages, and the host that serves them to OBS Browser sources (a library
+  the new app runs).
+- `RATracker.Core/`: tracking, the RetroAchievements API clients, settings and stream labels, shared by
+  both apps.
+- `Retro Achievement Tracker.Tests/`: NUnit tests that need WPF (view models, converters, UI automation).
+- `RATracker.CrossPlatform.Tests/`: NUnit tests for the core and the overlay host, run on Windows, macOS
+  and Linux.
+- `RATracker.App.Tests/`: NUnit tests for the new app, its window rendered headless, on all three systems.
+- `installer/`: the Inno Setup wizard that wraps the Velopack installer.
+- `.github/workflows/`: CI and release automation.
+- `docs/`: guides, plans, and historical notes.
 
-```sh
-dotnet run --project RATracker.App
-dotnet run --project RATracker.App -- --urls http://localhost:5000   # another port for the overlay pages
-```
+### Documentation
 
-Enter your username and Web API key and press Start; Stop stops polling. The dashboard shows your profile,
-the game with its sets (a picker for games with subsets), the chosen set's achievements (click a locked one
-to focus it), the focus with Prev/Next to browse and Set Focus to send it, and each overlay page's URL with a
-Copy button for an OBS Browser source. The overlay pages are served on <http://localhost:4747> while it
-runs; if that port is taken the status line says so. Credentials, settings and stream labels are the same as
-for `RATracker.Overlays`; Stop empties the stream-label files, as the WPF app did.
-
-The **Overlay Settings** tab has a page for each overlay: sizes as sliders, parts to show or hide,
-Recent Unlocks' time zone, and Reset to go back to the defaults. Every change is saved and reaches the open
-overlay pages in OBS straight away. An option in a page's URL wins over the setting. Each page also shows its
-URL with Copy, the suggested OBS Browser source size, and **Open preview**, which opens the page in your
-browser with sample data (the live page in OBS never shows samples). The Achievement List follows the set
-picked on the dashboard, unless its URL has `set=`.
-
-The **Alerts** page switches unlock and mastery alerts on or off and shapes the alert panel (size, padding,
-corners, where the badge sits, spacing, its place in the OBS source); Reset gives back the panel's shape. Each
-kind of alert can play your own video (WebM, or MP4) behind the panel, which comes in and leaves at the times
-you set, as in the WPF app; without one, or if it can't play, the panel slides in and out on its own. A video
-plays muted unless you raise its **Volume**; tick **Control audio via OBS** on the Browser source to mix that
-sound in OBS. The page
-also sends test alerts, including a subset unlock and a subset mastery in the set's colours. **Edit layout**
-opens the alerts page in your browser with a sample alert pinned and your video looping: drag the panel and
-the video into place, scroll on the video to scale it, and the readout gives the OBS source size the layout
-needs. Every move is saved and reaches OBS at once.
-
-No key at hand? Press **Sign in**: the RetroAchievements sign-in page opens in a window of the app's own, you
-sign in there (your password manager works as on the site), and the app reads your username and Web API key
-from your settings page, fills both boxes, saves them (the key encrypted, as when you type it) and closes the
-window; then press Start. The app never sees your password, and the window keeps no cookies. Closing it
-cancels. This needs the system's web view (WebView2 on Windows, WKWebView on macOS,
-WebKitGTK or WPE WebKit on Linux). Without one, as on a Linux without WebKitGTK, there is no Sign in button:
-paste the key, which **Find your key** opens on the site. **View Guide** shows the game's page on the site in a window of its own (also
-with a web view only); **Open in browser** opens it in your browser.
-
-The **General Settings** tab has the language (the dashboard switches at once; English, Deutsch, Português,
-Español, Français, Italiano, Nederlands, Polski, or the system's), **Start tracking when the app opens** (with
-a saved username and key, or `RA_USERNAME` and `RA_API_KEY`), where the focus goes when it is unlocked (the
-next, first, previous or last locked achievement), API request logging into `diag-*.log` with a button to open
-the folder, **Test V2 connection**, and the update choices, which are saved for the installer.
-
-Not there yet: updates and installers (see STORY-014 in [TASKS.md](TASKS.md)).
-
-## Repository Layout
-
-- `Retro Achievement Tracker.WPF/`: WPF app source
-- `RATracker.Overlays/`: cross-platform host serving the overlays as OBS Browser Source pages
-- `RATracker.App/`: cross-platform desktop app (Avalonia) with the overlay host inside
-- `Retro Achievement Tracker.Tests/`: NUnit tests that need WPF (view models, converters, UI automation)
-- `RATracker.CrossPlatform.Tests/`: NUnit tests for the core and the overlay host, run on Windows, macOS and Linux
-- `RATracker.App.Tests/`: NUnit tests for the desktop app, its window rendered headless, on all three OSes
-- `installer/`: Inno Setup wizard that wraps the Velopack installer
-- `.github/workflows/`: CI and release automation
-- `docs/`: guides, plans, and historical notes
-
-## Documentation
-
-- API docs and guides: [docs/README.md](docs/README.md)
+- User Guide: [docs/USER_GUIDE.md](docs/USER_GUIDE.md)
+- API docs and developer guides: [docs/README.md](docs/README.md)
 - Active implementation plan: [docs/plans/subset-notifications-plan.md](docs/plans/subset-notifications-plan.md)
+- Task list: [TASKS.md](TASKS.md)
