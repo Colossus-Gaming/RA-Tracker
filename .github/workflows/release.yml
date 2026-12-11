@@ -2,6 +2,9 @@ name: Release
 
 on:
   push:
+    # A v* tag makes a release; every commit to main makes a release candidate: a pre-release with the
+    # same downloads, numbered after the latest release (v1.3.1 -> v1.3.2-rc.<commits since v1.3.1>).
+    branches: [main]
     tags: ['v*']
   workflow_dispatch:
     inputs:
@@ -16,15 +19,22 @@ permissions:
 env:
   AVALONIA_TELEMETRY_OPTOUT: 1
 
+# One run at a time for candidates, and for releases: a newer commit's candidate waits for the one being
+# built (which it then replaces). Separate groups, so a waiting release is never dropped for a candidate.
+concurrency:
+  group: release-${{ github.ref_type }}
+  cancel-in-progress: false
+
 jobs:
-  release:
-    runs-on: windows-latest
+  # What this run builds: a release (a v* tag, or a manual run) or a release candidate (a commit to main).
+  version:
+    runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.version.outputs.version }}
+      candidate: ${{ steps.version.outputs.candidate }}
 
     steps:
-      # fetch-depth: 0 is required — the release-from-main check below needs enough history to test
-      # whether the tagged commit is reachable from main.
+      # fetch-depth: 0: the main check needs the history, and a candidate's number the tags.
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
@@ -32,41 +42,62 @@ jobs:
       # Git tags are not branch-scoped: `on: push: tags` fires for a tag on ANY branch, so without
       # this a tag cut from develop would ship a release. Releases come from main only.
       - name: Verify the commit is on main
-        shell: pwsh
         run: |
-          $ErrorActionPreference = 'Stop'
           # Explicit refspec: actions/checkout only configures a refspec for the ref it checked out,
           # so refs/remotes/origin/main is not guaranteed to exist without asking for it by name.
           git fetch origin '+refs/heads/main:refs/remotes/origin/main' --quiet
-          if ($LASTEXITCODE -ne 0) { throw "Could not fetch main to validate the release commit" }
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "::error::Refusing to release: commit $GITHUB_SHA is not reachable from main. Merge it to main first, then tag the merge commit."
+            exit 1
+          fi
 
-          git merge-base --is-ancestor $env:GITHUB_SHA origin/main
-          if ($LASTEXITCODE -ne 0) {
-            throw "Refusing to release: commit $env:GITHUB_SHA is not reachable from main. " +
-                  "Merge it to main first, then tag the merge commit."
-          }
-          Write-Host "Commit is on main - proceeding with the release."
+      # A release's version is its tag (v1.9.1 -> 1.9.1). A candidate's is the next patch after the latest
+      # release below it, with the number of commits since that release: v1.3.1 and 4 commits -> 1.3.2-rc.4.
+      # A commit that is itself a release gets no candidate (no version: the jobs below are skipped).
+      - name: Resolve version
+        id: version
+        env:
+          EVENT: ${{ github.event_name }}
+          INPUT_VERSION: ${{ github.event.inputs.version }}
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          candidate=false
+          if [ "$EVENT" = workflow_dispatch ]; then
+            version="$INPUT_VERSION"
+          elif [ "$REF_TYPE" = tag ]; then
+            version="${REF_NAME#v}"
+          else
+            latest=$(git describe --tags --abbrev=0 --match 'v[0-9]*' --exclude '*-*' HEAD)
+            count=$(git rev-list --count "$latest..HEAD")
+            if [ "$count" = 0 ]; then
+              echo "This commit is release $latest: no candidate."
+              exit 0
+            fi
+            IFS=. read -r major minor patch <<< "${latest#v}"
+            version="$major.$minor.$((patch + 1))-rc.$count"
+            candidate=true
+          fi
+          if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+ ]]; then
+            echo "::error::Version '$version' is not in the expected N.N.N form."
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "candidate=$candidate" >> "$GITHUB_OUTPUT"
+          echo "Building version $version (candidate: $candidate)"
+
+  release:
+    needs: version
+    if: needs.version.outputs.version != ''
+    runs-on: windows-latest
+
+    steps:
+      - uses: actions/checkout@v7
 
       - name: Set up .NET 8
         uses: actions/setup-dotnet@v6
         with:
           dotnet-version: '8.0.x'
-
-      # The git tag is the single source of truth for the version: v1.9.1 -> 1.9.1
-      - name: Resolve version
-        id: version
-        shell: pwsh
-        run: |
-          $version = if ('${{ github.event_name }}' -eq 'workflow_dispatch') {
-            '${{ github.event.inputs.version }}'
-          } else {
-            '${{ github.ref_name }}' -replace '^v', ''
-          }
-          if ($version -notmatch '^\d+\.\d+\.\d+') {
-            throw "Version '$version' is not in the expected N.N.N form."
-          }
-          "version=$version" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
-          Write-Host "Building version $version"
 
       - name: Restore
         run: dotnet restore "Retro Achievement Tracker.sln"
@@ -84,7 +115,7 @@ jobs:
         run: >
           dotnet publish "Retro Achievement Tracker.WPF/Retro Achievement Tracker.WPF.csproj"
           -c Release -r win-x64 --self-contained true
-          -p:Version=${{ steps.version.outputs.version }}
+          -p:Version=${{ needs.version.outputs.version }}
           -o publish
 
       # The cross-platform desktop app (preview) for Windows; the preview-app job below builds it for macOS
@@ -93,7 +124,7 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $version = '${{ steps.version.outputs.version }}'
+          $version = '${{ needs.version.outputs.version }}'
           dotnet publish RATracker.App/RATracker.App.csproj -c Release -r win-x64 --self-contained -p:Version=$version -o app
           if ($LASTEXITCODE -ne 0) { throw "Publishing the desktop app failed" }
           Get-ChildItem app -Recurse -Filter *.pdb | Remove-Item
@@ -136,7 +167,7 @@ jobs:
           --packId ColossusGaming.RATracker
           --packTitle "Retro Achievement Tracker"
           --packAuthors "Colossus Gaming"
-          --packVersion ${{ steps.version.outputs.version }}
+          --packVersion ${{ needs.version.outputs.version }}
           --packDir publish
           --mainExe RATracker.WPF.exe
           --framework webview2
@@ -152,7 +183,7 @@ jobs:
           # Passed as an environment variable rather than interpolated into the script: a ${{ }}
           # expression inside a double-quoted PowerShell string is not parseable before Actions
           # substitutes it, which breaks linting and static checking of this step.
-          APP_VERSION: ${{ steps.version.outputs.version }}
+          APP_VERSION: ${{ needs.version.outputs.version }}
         run: |
           $ErrorActionPreference = 'Stop'
 
@@ -191,9 +222,10 @@ jobs:
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
+          CANDIDATE: ${{ needs.version.outputs.candidate }}
         run: |
           $ErrorActionPreference = 'Stop'
-          $tag = 'v${{ steps.version.outputs.version }}'
+          $tag = 'v${{ needs.version.outputs.version }}'
 
           # Create the release only if the tag doesn't already have one. Branch on the exit code
           # rather than on captured output — gh writes to stderr and PowerShell treats a native
@@ -203,9 +235,18 @@ jobs:
             Write-Host "Creating release $tag"
             # Notes for people upgrading, written ahead in docs/release-notes/after-<the release before this one>.md,
             # go above GitHub's generated list (PR titles only). Keyed on the previous release, they show on this one alone.
+            # (The latest release is never a candidate: candidates are pre-releases.)
             $previous = gh release view --json tagName --jq .tagName 2> $null
             $notes = "docs/release-notes/after-$previous.md"
-            if ($previous -and (Test-Path $notes)) {
+            if ($env:CANDIDATE -eq 'true') {
+              # A pre-release, never Latest, listing what changed since the latest release. Windows-app installs
+              # update to it only with pre-release updates switched on.
+              $intro = "A release candidate: commit $($env:GITHUB_SHA.Substring(0, 7)) on main, for testing. The next commit to main replaces it."
+              $upgrade = if (Test-Path $notes) { "`n`n" + (Get-Content $notes -Raw) } else { '' }
+              Set-Content candidate-notes.md ($intro + $upgrade)
+              gh release create $tag --title "$tag (release candidate)" --prerelease --latest=false --target $env:GITHUB_SHA `
+                --generate-notes --notes-start-tag $previous --notes-file candidate-notes.md
+            } elseif ($previous -and (Test-Path $notes)) {
               Write-Host "Upgrade notes: $notes"
               gh release create $tag --title $tag --generate-notes --notes-file $notes
             } else {
@@ -220,6 +261,7 @@ jobs:
           #   wizard/RATracker-Setup-<version>.exe  - the one file a user downloads and clicks
           #   RELEASES, releases.win.json, *.nupkg  - the feed the in-app updater reads
           #   RATracker-preview-<version>-win-x64.zip - the cross-platform app's preview (no updates)
+          # A candidate ships the same.
           #
           # Excluded: Velopack's own bare Setup.exe (it is bundled inside the wizard, and publishing
           # both would leave a user choosing between two installers, one without a folder picker),
@@ -243,10 +285,23 @@ jobs:
           gh release upload $tag @assets --clobber
           if ($LASTEXITCODE -ne 0) { throw "Failed to upload assets to $tag" }
 
+          # Only the newest candidate stays on the Releases page.
+          if ($env:CANDIDATE -eq 'true') {
+            $older = gh release list --limit 100 --json tagName,isPrerelease | ConvertFrom-Json |
+              Where-Object { $_.isPrerelease -and $_.tagName -like 'v*-rc.*' -and $_.tagName -ne $tag }
+            foreach ($release in $older) {
+              Write-Host "Removing the older candidate $($release.tagName)"
+              gh release delete $release.tagName --cleanup-tag --yes
+              if ($LASTEXITCODE -ne 0) { throw "Failed to remove $($release.tagName)" }
+            }
+          }
+
+      # Releases only: a candidate's packages are on its pre-release, until the next one replaces it.
       - name: Upload build artifacts
+        if: needs.version.outputs.candidate != 'true'
         uses: actions/upload-artifact@v7
         with:
-          name: velopack-release-${{ steps.version.outputs.version }}
+          name: velopack-release-${{ needs.version.outputs.version }}
           path: releases/*
 
   # The preview desktop app for macOS and Linux, added to the release the job above made (so the tag
@@ -254,7 +309,7 @@ jobs:
   # Silicon runs nothing unsigned), and tarred, which keeps the executable bit. A run cancelled for want
   # of a macOS runner can be re-run on its own.
   preview-app:
-    needs: release
+    needs: [version, release]
     strategy:
       fail-fast: false
       matrix:
@@ -276,7 +331,7 @@ jobs:
       - name: Publish and add to the release
         env:
           GH_TOKEN: ${{ github.token }}
-          VERSION: ${{ needs.release.outputs.version }}
+          VERSION: ${{ needs.version.outputs.version }}
         run: |
           for rid in ${{ matrix.rids }}; do
             dotnet publish RATracker.App/RATracker.App.csproj -c Release -r $rid --self-contained -p:Version=$VERSION -o out/$rid
