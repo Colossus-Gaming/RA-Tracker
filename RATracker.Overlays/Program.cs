@@ -7,17 +7,8 @@ using RATracker.Overlays;
 using RATracker.WPF.Models;
 using RATracker.WPF.Services;
 
-OverlayApp.Build(args).Run();
-
-// For WebApplicationFactory in the tests.
-public partial class Program { }
-
 namespace RATracker.Overlays
 {
-    public record Credentials(string? Username, string? ApiKey);
-
-    public record LabelSettings(bool Enabled);
-
     /// <summary>
     /// A move in the alerts page's layout editor: the panel's place (<c>left</c>, <c>top</c>), or a video's
     /// (<c>video</c>: "achievement" or "mastery"; <c>x</c>, <c>y</c>, <c>scale</c>). What is left out stays.
@@ -25,8 +16,8 @@ namespace RATracker.Overlays
     public record AlertLayout(double? Left, double? Top, string? Video, double? X, double? Y, double? Scale);
 
     /// <summary>
-    /// Builds the whole app. Separate from Program so tests can also start it on a real port, which a
-    /// browser (Playwright) or OBS can load; WebApplicationFactory's in-memory server can't be.
+    /// Builds the overlay host the desktop app runs in its own process (and the tests on a real port, which a
+    /// browser or OBS can load).
     /// </summary>
     public static class OverlayApp
     {
@@ -64,7 +55,6 @@ namespace RATracker.Overlays
                 await next();
             });
 
-            app.UseDefaultFiles();
             app.UseStaticFiles();
 
             app.MapGet("/events", async (HttpContext ctx, OverlayHub hub) =>
@@ -89,29 +79,6 @@ namespace RATracker.Overlays
                 }
             });
 
-            app.MapGet("/status", (OverlayHub hub) => new
-            {
-                status = hub.Status,
-                user = hub.UserName,
-                // So the page can warn when the API key is not really protected (a Linux desktop without a keyring).
-                keyEncrypted = CredentialProtection.Current.IsEncrypted,
-                keyStorage = CredentialProtection.Current.Description,
-                labels = new { enabled = StreamLabelService.Instance.IsEnabled, folder = StreamLabelService.BasePath },
-            });
-
-            // The Focus overlay's achievement, picked on the control page. Only a locked achievement of the
-            // current game can be focused.
-            app.MapPost("/focus/{id:int}", (int id, OverlayHub hub) => hub.SetFocus(id) ? Results.Ok() : Results.NotFound());
-
-            app.MapPost("/test/{kind}", (string kind, OverlayHub hub) => kind switch
-            {
-                "unlock" => Results.Ok(hub.PublishTestUnlock()),
-                "mastery" => Results.Ok(hub.PublishTestMastery()),
-                "subset-unlock" => Results.Ok(hub.PublishTestSubsetUnlock()),
-                "subset-mastery" => Results.Ok(hub.PublishTestSubsetMastery()),
-                _ => Results.NotFound(),
-            });
-
             // A custom alert video: only the file the settings name for that kind, so nothing else on disk can be
             // reached, and the page never learns its path. Ranges let <video> seek; no-cache with an ETag makes the
             // browser ask again, so a file replaced on disk comes through.
@@ -126,8 +93,9 @@ namespace RATracker.Overlays
                     entityTag: new EntityTagHeaderValue($"\"{OverlayHub.Version(file)}\""), enableRangeProcessing: true);
             });
 
-            // The layout editor (alerts.html?preview&edit): saved, and sent to OBS at once. JSON only, as below, and
-            // from this app's own pages only (the Origin check above).
+            // The layout editor (alerts.html?preview&edit): saved, and sent to OBS at once. JSON only (a cross-site form
+            // post can't send it without a CORS preflight, which this app never answers), and from this app's own pages
+            // only (the Origin check above).
             app.MapPost("/alerts/layout", (AlertLayout layout, OverlayHub hub) =>
             {
                 if (!hub.MoveAlert(layout))
@@ -135,30 +103,6 @@ namespace RATracker.Overlays
                     return Results.BadRequest();
                 }
                 SettingsService.Instance.SaveSettings();
-                return Results.Ok();
-            });
-
-            // JSON only: a cross-site form post can't send it without a CORS preflight, which this app never answers.
-            app.MapPost("/settings", (Credentials credentials, Tracker tracker) =>
-            {
-                if (string.IsNullOrWhiteSpace(credentials.Username) || string.IsNullOrWhiteSpace(credentials.ApiKey))
-                {
-                    return Results.BadRequest(new { error = "Enter both your username and your Web API key." });
-                }
-                SettingsService settings = SettingsService.Instance;
-                settings.Settings.Username = credentials.Username.Trim();
-                settings.SetApiKey(credentials.ApiKey.Trim());
-                settings.SaveSettings();
-                tracker.Restart();
-                return Results.Ok();
-            });
-
-            // Stream-label text files for OBS Text sources, as the WPF app writes them. JSON only, as above.
-            app.MapPost("/labels", (LabelSettings labels, OverlayHub hub) =>
-            {
-                SettingsService.Instance.Settings.EnableStreamLabels = labels.Enabled;
-                SettingsService.Instance.SaveSettings();
-                hub.EnableLabels(labels.Enabled);
                 return Results.Ok();
             });
 
@@ -669,18 +613,12 @@ namespace RATracker.Overlays
         public static TimeSpan PollInterval =>
             TimeSpan.FromSeconds(int.TryParse(Environment.GetEnvironmentVariable("RATRACKER_POLL_SECONDS"), out int seconds) && seconds > 0 ? seconds : 30);
 
-        /// <summary>Starts over with the saved credentials (after they change).</summary>
-        public void Restart() => Switch(null);
-
-        // ---- Start and Stop, for the desktop app ----------------------------------------------------------
-
         private readonly object _switch = new();
         private bool _enabled = true;
 
         /// <summary>
-        /// Polls again after <see cref="Stop"/>, starting over with the saved credentials. The standalone host
-        /// polls from the start; the desktop app stops the tracker before starting the host and starts it when
-        /// the user presses Start.
+        /// Polls again after <see cref="Stop"/>, starting over with the saved credentials. The desktop app stops the
+        /// tracker before starting the host and starts it when the user presses Start.
         /// </summary>
         public void Start() => Switch(true);
 
@@ -688,11 +626,11 @@ namespace RATracker.Overlays
         public void Stop() => Switch(false);
 
         // CancelAsync: the tracker starts over on the thread pool, never on the caller's (the app's UI) thread.
-        private void Switch(bool? enabled)
+        private void Switch(bool enabled)
         {
             lock (_switch)
             {
-                _enabled = enabled ?? _enabled;
+                _enabled = enabled;
                 _run?.CancelAsync();
             }
         }
@@ -725,7 +663,7 @@ namespace RATracker.Overlays
                 }
                 catch (OperationCanceledException) when (!stoppingToken.IsCancellationRequested)
                 {
-                    // Restart() with new credentials, or Start() or Stop().
+                    // Start() or Stop().
                 }
                 finally
                 {

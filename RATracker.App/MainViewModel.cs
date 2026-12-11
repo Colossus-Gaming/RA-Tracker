@@ -20,7 +20,7 @@ public sealed record OverlayPage(string Name, string Url, string Size);
 /// </summary>
 public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
 {
-    // As the control page (wwwroot/index.html) lists them.
+    // Each overlay page and its OBS Browser source size.
     private static readonly (string Name, string Path, string Size)[] OverlayPages =
     {
         ("Alerts", "/alerts.html", "800 × 200"),
@@ -534,8 +534,8 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         }
     }
 
-    // The focus moved: Set Focus or a click here, the browser control page, a new game, or the refocus after
-    // the focused achievement was unlocked. The card shows it, in its set.
+    // The focus moved: Set Focus or a click here, a new game, or the refocus after the focused achievement was
+    // unlocked. The card shows it, in its set.
     private void SyncFocus()
     {
         Achievement? focus = _hub.Focus;

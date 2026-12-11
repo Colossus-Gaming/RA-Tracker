@@ -180,7 +180,7 @@
                         </DockPanel>
                     </Border>
 
-                    <!-- OBS: what the control page (index.html) offers -->
+                    <!-- OBS: each overlay page's URL, for a Browser source -->
                     <Border Classes="card">
                         <StackPanel Spacing="8">
                             <TextBlock Classes="header" Margin="0" Text="OBS"/>

@@ -5,8 +5,8 @@ using RATracker.Tests.Support;
 namespace RATracker.Tests.OverlayTests;
 
 /// <summary>
-/// RetroAchievements in trouble: down, failing, rate limiting, or answering nonsense. The app says why on
-/// /status without blaming the key, keeps what the overlays show, asks no faster than it polls (or than
+/// RetroAchievements in trouble: down, failing, rate limiting, or answering nonsense. The app says why in
+/// its status without blaming the key, keeps what the overlays show, asks no faster than it polls (or than
 /// Retry-After allows), and carries on once RetroAchievements answers normally again.
 /// </summary>
 public partial class TrackingEndToEndTests
@@ -24,9 +24,8 @@ public partial class TrackingEndToEndTests
         _ra.Fail("/", status, "{\"message\":\"Server Error\"}");
         await using LiveHost host = await StartAsync();
         await using EventStream events = await EventStream.OpenAsync(host.Address);
-        using HttpClient http = new() { BaseAddress = host.Address };
 
-        string shown = await StatusUntil(http, s => s.StartsWith(Error, StringComparison.Ordinal), "an error");
+        string shown = await StatusUntil(host.Hub, s => s.StartsWith(Error, StringComparison.Ordinal), "an error");
         Assert.That(shown, Does.Contain(status.ToString()), "it says what RetroAchievements answered");
         Assert.That(shown, Does.Not.Contain("API key"), "the key is not the problem");
         await CallsUntil("API_GetUserSummary", 3);
@@ -37,7 +36,7 @@ public partial class TrackingEndToEndTests
 
         Assert.That(Int(await events.Next("user"), "rank"), Is.EqualTo(42));
         Assert.That(Str(await events.Next("game"), "title"), Is.EqualTo("Core Game"));
-        await StatusUntil(http, s => !s.StartsWith(Error, StringComparison.Ordinal), "the error gone");
+        await StatusUntil(host.Hub, s => !s.StartsWith(Error, StringComparison.Ordinal), "the error gone");
     }
 
     [Test]
@@ -47,11 +46,10 @@ public partial class TrackingEndToEndTests
         FakeAchievement target = game.Core.Achievements[1];
         await using LiveHost host = await StartAsync();
         await using EventStream events = await EventStream.OpenAsync(host.Address);
-        using HttpClient http = new() { BaseAddress = host.Address };
         await events.Next("game");
 
         _ra.GoDown(); // connection refused, which Windows takes about 2 s per request to report
-        string shown = await StatusUntil(http, s => s.StartsWith(Error, StringComparison.Ordinal), "an error", seconds: 30);
+        string shown = await StatusUntil(host.Hub, s => s.StartsWith(Error, StringComparison.Ordinal), "an error", seconds: 30);
         Assert.That(shown, Does.Not.Contain("API key"), "the key is not the problem");
         await using (EventStream reloaded = await EventStream.OpenAsync(host.Address)) // OBS reloads a page meanwhile
         {
@@ -64,7 +62,7 @@ public partial class TrackingEndToEndTests
 
         Assert.That(Id(await events.Next("unlock")), Is.EqualTo(target.Id));
         await events.Next("game", g => Earned(g, target.Id), "it earned");
-        await StatusUntil(http, s => !s.StartsWith(Error, StringComparison.Ordinal), "the error gone");
+        await StatusUntil(host.Hub, s => !s.StartsWith(Error, StringComparison.Ordinal), "the error gone");
         Assert.That(events.History.Count(e => e.Type == "unlock"), Is.EqualTo(1), "one alert");
     }
 
@@ -75,13 +73,12 @@ public partial class TrackingEndToEndTests
         FakeAchievement target = game.Core.Achievements[2];
         await using LiveHost host = await StartAsync();
         await using EventStream events = await EventStream.OpenAsync(host.Address);
-        using HttpClient http = new() { BaseAddress = host.Address };
         await events.Next("game");
 
         int before = _ra.CallsTo(RecentlyPlayed);
         _ra.Fail("/", 503, "<html><body>503 Service Unavailable</body></html>");
         _ra.Unlock(target);
-        string shown = await StatusUntil(http, s => s.StartsWith(Error, StringComparison.Ordinal), "an error");
+        string shown = await StatusUntil(host.Hub, s => s.StartsWith(Error, StringComparison.Ordinal), "an error");
         Assert.That(shown, Does.Contain("503"));
         Assert.That(shown, Does.Not.Contain("API key"), "the key is not the problem");
         await CallsUntil(RecentlyPlayed, before + 3);
@@ -94,7 +91,7 @@ public partial class TrackingEndToEndTests
 
         Assert.That(Id(await events.Next("unlock")), Is.EqualTo(target.Id));
         await events.Next("game", g => Earned(g, target.Id), "it earned");
-        await StatusUntil(http, s => !s.StartsWith(Error, StringComparison.Ordinal), "the error gone");
+        await StatusUntil(host.Hub, s => !s.StartsWith(Error, StringComparison.Ordinal), "the error gone");
     }
 
     // v2 answers 429 for 3 seconds at a time. v1 serves the same data meanwhile.
@@ -105,7 +102,6 @@ public partial class TrackingEndToEndTests
         FakeAchievement target = game.Core.Achievements[1];
         await using LiveHost host = await StartAsync();
         await using EventStream events = await EventStream.OpenAsync(host.Address);
-        using HttpClient http = new() { BaseAddress = host.Address };
         await events.Next("game");
 
         DateTime limited = DateTime.UtcNow;
@@ -115,14 +111,14 @@ public partial class TrackingEndToEndTests
 
         Assert.That(Id(await events.Next("unlock")), Is.EqualTo(target.Id), "v1 still sees the unlock");
         await events.Next("game", g => Earned(g, target.Id), "it earned");
-        Assert.That(await Status(http), Does.Not.StartWith(Error), "nothing is missing on stream");
+        Assert.That(host.Hub.Status, Does.Not.StartWith(Error), "nothing is missing on stream");
         DateTime[] limitedCalls = await CallsAfter("/v2/", first, 1);
         Assert.That((limitedCalls[0] - first).TotalSeconds, Is.GreaterThanOrEqualTo(2.9), "the next v2 request waits for Retry-After");
 
         _ra.Recover();
 
         await CallsUntil(RecentlyPlayed, _ra.CallsTo(RecentlyPlayed) + 2);
-        await StatusUntil(http, s => !s.StartsWith(Error, StringComparison.Ordinal), "no error");
+        await StatusUntil(host.Hub, s => !s.StartsWith(Error, StringComparison.Ordinal), "no error");
         Assert.That(events.History.Count(e => e.Type == "unlock"), Is.EqualTo(1), "one alert");
     }
 
@@ -134,9 +130,8 @@ public partial class TrackingEndToEndTests
         _ra.Fail("/API/", 429, "{\"message\":\"Too Many Attempts.\"}", retryAfter: 2);
         await using LiveHost host = await StartAsync();
         await using EventStream events = await EventStream.OpenAsync(host.Address);
-        using HttpClient http = new() { BaseAddress = host.Address };
 
-        string shown = await StatusUntil(http, s => s.StartsWith(Error, StringComparison.Ordinal), "an error");
+        string shown = await StatusUntil(host.Hub, s => s.StartsWith(Error, StringComparison.Ordinal), "an error");
         Assert.That(shown, Does.Contain("429"), "it says RetroAchievements is rate limiting");
         Assert.That(shown, Does.Not.Contain("API key"), "the key is not the problem");
         await CallsUntil("/API/", 3);
@@ -148,7 +143,7 @@ public partial class TrackingEndToEndTests
 
         Assert.That(Int(await events.Next("user"), "rank"), Is.EqualTo(42), "the rank, which only v1 has");
         Assert.That(Str(await events.Next("game"), "title"), Is.EqualTo("Core Game"));
-        await StatusUntil(http, s => !s.StartsWith(Error, StringComparison.Ordinal), "the error gone");
+        await StatusUntil(host.Hub, s => !s.StartsWith(Error, StringComparison.Ordinal), "the error gone");
     }
 
     // v2 answers 200 with a body that isn't JSON:API. v1 serves the same data meanwhile.
@@ -161,7 +156,6 @@ public partial class TrackingEndToEndTests
         FakeAchievement target = game.Core.Achievements[0];
         await using LiveHost host = await StartAsync();
         await using EventStream events = await EventStream.OpenAsync(host.Address);
-        using HttpClient http = new() { BaseAddress = host.Address };
         await events.Next("game");
 
         int before = _ra.CallsTo(RecentlyPlayed);
@@ -172,7 +166,7 @@ public partial class TrackingEndToEndTests
         await events.Next("game", g => Earned(g, target.Id), "it earned");
         await CallsUntil(RecentlyPlayed, before + 3);
         AssertNoFasterThanThePoll(RecentlyPlayed);
-        Assert.That(await Status(http), Does.Not.StartWith(Error), "nothing is missing on stream");
+        Assert.That(host.Hub.Status, Does.Not.StartWith(Error), "nothing is missing on stream");
         Assert.That(events.History.Count(e => e.Type == "unlock"), Is.EqualTo(1), "one alert");
     }
 
@@ -203,13 +197,12 @@ public partial class TrackingEndToEndTests
         FakeAchievement target = game.Core.Achievements[1];
         await using LiveHost host = await StartAsync();
         await using EventStream events = await EventStream.OpenAsync(host.Address);
-        using HttpClient http = new() { BaseAddress = host.Address };
         await events.Next("game");
 
         _ra.Fail("/API/API_GetGameInfoAndUserProgress.php", 200, body);
         _ra.Unlock(target);
 
-        string shown = await StatusUntil(http, s => s.StartsWith(Error, StringComparison.Ordinal), "an error");
+        string shown = await StatusUntil(host.Hub, s => s.StartsWith(Error, StringComparison.Ordinal), "an error");
         Assert.That(shown, Does.Not.Contain("API key"), "the key is not the problem");
         JsonElement still = await events.Next("game", what: "the next poll");
         Assert.That((Int(still, "id"), Cards(still).Count()), Is.EqualTo((1, 3)), "the game as it was");
@@ -222,7 +215,7 @@ public partial class TrackingEndToEndTests
 
         Assert.That(Id(await events.Next("unlock")), Is.EqualTo(target.Id));
         await events.Next("game", g => Earned(g, target.Id), "it earned");
-        await StatusUntil(http, s => !s.StartsWith(Error, StringComparison.Ordinal), "the error gone");
+        await StatusUntil(host.Hub, s => !s.StartsWith(Error, StringComparison.Ordinal), "the error gone");
     }
 
     // The v2 per-game progress (player-games?filter[gameId]) is tried only when the v1 game call fails. It
@@ -234,9 +227,8 @@ public partial class TrackingEndToEndTests
         _ra.Fail("/API/API_GetGameInfoAndUserProgress.php", 503);
         await using LiveHost host = await StartAsync();
         await using EventStream events = await EventStream.OpenAsync(host.Address);
-        using HttpClient http = new() { BaseAddress = host.Address };
 
-        string shown = await StatusUntil(http, s => s.StartsWith(Error, StringComparison.Ordinal), "an error");
+        string shown = await StatusUntil(host.Hub, s => s.StartsWith(Error, StringComparison.Ordinal), "an error");
         Assert.That(shown, Does.Contain("Core Game").Or.Contain("503"));
         Assert.That(shown, Does.Not.Contain("API key"), "the key is not the problem");
         await CallsUntil(PerGameProgress, 2);
@@ -251,7 +243,7 @@ public partial class TrackingEndToEndTests
 
         JsonElement game = await events.Next("game");
         Assert.That((Int(game, "total"), Cards(game).Count()), Is.EqualTo((2, 3)));
-        await StatusUntil(http, s => !s.StartsWith(Error, StringComparison.Ordinal), "the error gone");
+        await StatusUntil(host.Hub, s => !s.StartsWith(Error, StringComparison.Ordinal), "the error gone");
     }
 
     // With v2 down, the game is fetched from v1 alone, which has no subsets. Once v2 is back, the subset's
@@ -281,12 +273,6 @@ public partial class TrackingEndToEndTests
     }
 
     // ---- Helpers ----------------------------------------------------------------------------------------
-
-    private static async Task<string> Status(HttpClient http)
-    {
-        using JsonDocument status = JsonDocument.Parse(await http.GetStringAsync("status"));
-        return status.RootElement.GetProperty("status").GetString() ?? "";
-    }
 
     // Waits (10 s at most) until the fake has had this many requests containing fragment.
     private async Task CallsUntil(string fragment, int count)

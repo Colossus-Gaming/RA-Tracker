@@ -7,9 +7,10 @@ using RATracker.Overlays;
 namespace RATracker.Tests.OverlayTests;
 
 /// <summary>
-/// The whole overlay app (OverlayApp.Build, as Program runs it) on a free loopback port, for a browser or
-/// OBS to load. Its tracker idles unless the test has set RATRACKER_RA_SERVER and RA_USERNAME/RA_API_KEY
-/// (the fake RetroAchievements and its credentials) before starting it.
+/// The whole overlay host (OverlayApp.Build, as the desktop app runs it) on a free loopback port, for a browser
+/// or OBS to load. Its tracker idles unless the test has set RATRACKER_RA_SERVER and RA_USERNAME/RA_API_KEY
+/// (the fake RetroAchievements and its credentials) before starting it; with track: false it never polls, as
+/// in the desktop app before Start.
 /// </summary>
 public sealed class LiveHost : IAsyncDisposable
 {
@@ -26,11 +27,17 @@ public sealed class LiveHost : IAsyncDisposable
 
     public OverlayHub Hub => App.Services.GetRequiredService<OverlayHub>();
 
+    public Tracker Tracker => App.Services.GetRequiredService<Tracker>();
+
     public Uri Page(string pathAndQuery) => new(Address, pathAndQuery);
 
-    public static async Task<LiveHost> StartAsync()
+    public static async Task<LiveHost> StartAsync(bool track = true)
     {
         WebApplication app = OverlayApp.Build(new[] { "--urls", "http://127.0.0.1:0" });
+        if (!track)
+        {
+            app.Services.GetRequiredService<Tracker>().Stop();
+        }
         await app.StartAsync();
         string address = app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.Single();
         return new LiveHost(app, new Uri(address.TrimEnd('/') + "/"));
